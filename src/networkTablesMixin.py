@@ -31,16 +31,16 @@ class Publisher[T](Protocol):
     def set(self, value: T) -> None: ...
 
 
+class Entry[T](Protocol):
+    def get(self) -> T: ...
+
+
 class Topic(Protocol):
     def publish(self) -> Publisher[Any]: ...
 
 
 class EntryTopic[T_in, T_out](Protocol):
     def get_entry(self, default_value: T_in) -> Entry[T_out]: ...
-
-
-class Entry[T](Protocol):
-    def get(self) -> T: ...
 
 
 class NetworkTablesMixin:
