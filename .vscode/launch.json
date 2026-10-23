@@ -1,0 +1,15 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "RobotPy Sim",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "robcwdotpy",
+            "args": ["--main", "src/robot.py", "sim"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        }
+    ]
+}

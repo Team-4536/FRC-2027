@@ -1,0 +1,15 @@
+# wpilib files
+__pycache__/
+ctre_sim/
+networktables.json
+simgui*
+
+# virtual environment
+.venv/
+Pipfile
+
+# misc
+.*_cache/
+.DS_STORE
+*.lprof
+profile*

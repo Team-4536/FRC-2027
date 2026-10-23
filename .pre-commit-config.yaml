@@ -1,0 +1,28 @@
+exclude: '^$'
+
+repos:
+- repo: local
+  hooks:
+  - id: ruff-formatter
+    name: Run ruff file formatter
+    entry: uv tool run ruff format src --preview
+    language: system
+    types: [python]
+
+  - id: ruff-checker
+    name: Run ruff file checker
+    entry: uv tool run ruff check src --ignore FIX,F401
+    language: system
+    types: [python]
+    
+  - id: ruff-todo-checker
+    name: Run ruff file checker
+    entry: uv tool run ruff check src --select FIX,F401 --exit-zero
+    language: system
+    types: [python]
+    
+  - id: ty
+    name: Run ty type checker
+    entry: uv tool run ty check src
+    language: system
+    types: [python]

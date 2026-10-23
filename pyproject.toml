@@ -1,0 +1,25 @@
+[project]
+name = "frc-2027"
+version = "0.1.0"
+readme = "README.md"
+requires-python = ">=3.14"
+
+dependencies = [
+    "robotpy==2027.0.0a7",
+    "robotpy-commands-v2",
+    "robotpy-navx",
+    "robotpy-pathplannerlib",
+    "robotpy-rev",
+    "limelightlib-python",
+    "phoenix6",
+    "photonlibpy",
+    "pyfrc",        # Dev Tool
+    "certifi",       # Dev Tool
+    "line-profiler", # Dev Tool
+    "pre-commit",   # Dev Tool
+    "ruff",         # Dev Tool
+    "ty",           # Dev Tool
+]
+
+managed-python = true
+allow-prereleases = true
