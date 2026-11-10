@@ -2,7 +2,7 @@ from collections.abc import Callable
 from math import atan2, cos, hypot, sin, tau
 
 from phoenix6.units import volt as voltage
-from wpilib import Alliance, MatchState, RobotBase, Timer
+from wpilib import Alliance, MatchState, RobotBase, Timer, get_system_time
 
 from subsystemBase import SubsystemBase
 from utils.constants import BATTERY_VOLTS, NEAR_ZERO
@@ -95,8 +95,7 @@ class MatchData:
 
     @staticmethod
     def get_time() -> seconds:  # TODO: Check if this has been moved or replaced
-        # return getTime()
-        return 0
+        return get_system_time()
 
     @staticmethod
     def is_simulation() -> bool:

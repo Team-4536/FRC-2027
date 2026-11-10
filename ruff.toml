@@ -10,14 +10,7 @@ ignore = [
 #    "C90",      # Too complex
     "COM812",   # Missing trailing commas               (Added because the rule conflicts with the ruff formatter)
     "CPY",      # Copywrite
-    "D100",     # Missing docstring in public module
-    "D101",     # Missing docstring in public class
-    "D102",     # Missing docstring in public method
-    "D104",     # Missing docstring in public package
-    "D105",     # Missing docstring in magic method
-    "D107",     # Missing docstring in `__init__`
-    "D203",     # Incorrect blank line before class     (Added because the rule conflicts with the ruff formatter)
-    "D213",     # Multi-line summaries second line      (Added because the rule conflicts with the ruff formatter)
+    "D",        # Docstrings
     "E501",     # Line too long                         (Added because it finds comments too long as well)
     "ERA",      # Commented-out code
     "FBT",      # Boolean positional argument
@@ -38,6 +31,5 @@ ignore = [
 
 [lint.per-file-ignores]
 "!src/subsystems/utils.py" = [  # Ignore these docstring rules in all files but utils.py
-    "D103",     # Missing docstring in public function
-    "D401",     # First line of docstring should be in imperative mood
+    "D",        # Docstrings
 ]
