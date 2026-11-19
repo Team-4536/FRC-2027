@@ -4,7 +4,7 @@ unsafe-fixes = true
 [lint]
 select = ["ALL"]
 fixable = ["ALL"]
-unfixable = ["F401", "SIM114", "T201"]
+unfixable = ["F401", "F841", "SIM114", "T201"]
 ignore = [
     "ARG002",   # Unused method argument                (Added because of the robotState argument in the subsystem methods)
 #    "C90",      # Too complex
@@ -23,11 +23,14 @@ ignore = [
     "FBT",      # Boolean positional argument
 #    "FIX",      # Line contains TODO, consider resolving the issue
     "INP",      # Namespace
+    "N803",     # Argument name should be lowercase
+    "N812",     # Lowercase imported as non-lowercase
+    "N999",     # Invalid module name
 #    "PGH003",   # Use specific rule codes when ignoring type issues
 #    "PLR0911",  # Too many return statements
     "PLR0912",  # Too many branches
     "PLR0913",  # Too many arguments in function definition
-#    "PLR2004",  # Magic value used in comparison
+    "PLR0917",  # Too many positional arguments (6 > 5)
 #    "PYI",      # Type redundancy
     "PYI042",   # Type alias should be CamelCase
     "RUF",      # Default values

@@ -2,10 +2,10 @@
 name = "frc-2027"
 version = "0.1.0"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.14,<3.15"
 
 dependencies = [
-    "robotpy==2027.0.0a7",
+    "robotpy==2027.0.0a8",
     "robotpy-commands-v2",
     "robotpy-navx",
     "robotpy-pathplannerlib",
@@ -13,7 +13,6 @@ dependencies = [
     "limelightlib-python",
     "phoenix6",
     "photonlibpy",
-    "pyfrc",        # Dev Tool
     "certifi",       # Dev Tool
     "line-profiler", # Dev Tool
     "pre-commit",   # Dev Tool

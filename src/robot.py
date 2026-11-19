@@ -1,57 +1,76 @@
-from commands2 import TimedCommandRobot
+from commands2 import Command, CommandScheduler, TimedCommandRobot
+from wpimath import Pose2d
 
-from subsystems.exampleSubsystems import (
-    ExampleShooter,
-    ExampleSwerveDrive,
-    ExampleTurret,
-)
+from controls.autos import Autos
+from controls.inputs import Inputs
+from controls.subsystemManager import SubsystemManager, Subsystems
+from subsystems.shooter import Shooter
+from subsystems.swerveDrive import SwerveDrive
+from subsystems.turret import Turret
+from telem.cameraManager import CameraManager
+from telem.networkTablesMixin import NetworkTablesMixin
+from telem.odometry import Odometry
+from utils.constants import MODULE_DISTANCE
 from utils.units import seconds
 
 
-class Robot(TimedCommandRobot):
-    example_shooter: ExampleShooter
-    example_swerve_drive: ExampleSwerveDrive
-    example_turret: ExampleTurret
+class Robot(NetworkTablesMixin, TimedCommandRobot):
+    autonomous_command: Command | None
+    subsystem_manager: SubsystemManager
 
     def __init__(
         self, period: seconds = TimedCommandRobot.DEFAULT_PERIOD / 1000
     ) -> None:
-        TimedCommandRobot.__init__(self, period)
+        super().__init__(period=period)
 
-        self.example_shooter = ExampleShooter(rev_motor_id=0, shooter_motor_id=1)
-        self.example_swerve_drive = ExampleSwerveDrive(
-            fl_drive_id=2,
-            fr_drive_id=4,
-            bl_drive_id=6,
-            br_drive_id=8,
-            fl_azimuth_id=1,
-            fr_azimuth_id=3,
-            bl_azimuth_id=5,
-            br_azimuth_id=7,
-            fl_encoder_id=21,
-            fr_encoder_id=22,
-            bl_encoder_id=23,
-            br_encoder_id=24,
+        self.autonomous_command = None
+
+        subsystems = Subsystems(
+            shooter=Shooter(rev_motor_id=10, shooter_motor_id=11),
+            turret=Turret(yaw_motor_id=12, pitch_motor_id=13),
+            swerve_drive=SwerveDrive(
+                fl_drive_id=2,
+                fr_drive_id=4,
+                bl_drive_id=6,
+                br_drive_id=8,
+                fl_azimuth_id=1,
+                fr_azimuth_id=3,
+                bl_azimuth_id=5,
+                br_azimuth_id=7,
+                fl_encoder_id=21,
+                fr_encoder_id=22,
+                bl_encoder_id=23,
+                br_encoder_id=24,
+                module_dist=MODULE_DISTANCE,
+            ),
         )
-        self.example_turret = ExampleTurret(yaw_motor_id=0, pitch_motor_id=1)
+
+        self.subsystem_manager = SubsystemManager(
+            subsystems=subsystems,
+            cameras=CameraManager(),
+            odometry=Odometry(
+                can_id=31,
+                swerve_kinematics=subsystems.swerve_drive.get_kinematics(),
+                swerve_module_positions=subsystems.swerve_drive.get_module_positions(),
+                init_pose=Pose2d(),
+            ),
+            inputs=Inputs(),
+            autos=Autos(),
+        )
 
     def robot_periodic(self) -> None:
-        pass
+        CommandScheduler.get_instance().run()
 
     def autonomous_init(self) -> None:
-        pass
-
-    def autonomous_periodic(self) -> None:
-        pass
+        self.autonomous_command = self.subsystem_manager.autos.get_autonomous_command()
+        if self.autonomous_command is not None:
+            self.autonomous_command.schedule()
 
     def teleop_init(self) -> None:
-        pass
-
-    def teleop_periodic(self) -> None:
-        pass
+        if self.autonomous_command is not None:
+            self.autonomous_command.cancel()
+            self.autonomous_command = None
 
     def disabled_init(self) -> None:
-        pass
-
-    def disabled_periodic(self) -> None:
-        pass
+        CommandScheduler.get_instance().cancel_all()
+        self.subsystem_manager.disabled()

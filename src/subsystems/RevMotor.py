@@ -19,15 +19,15 @@ from rev import (
 from wpilib import CANPort
 
 from utils import MatchData
-from utils.constants import BATTERY_VOLTS, MOTOR_CAN_PORT
+from utils.constants import BATTERY_VOLTS, MOTOR_BUS_ID
 from utils.units import (
-    amps,
+    amperes,
     revolutions_per_minute,
     revolutions_per_minute_per_second,
     rotations,
-    voltage,
-    volts_per_revolutions_per_minute,
-    volts_per_revolutions_per_minute_per_second,
+    volt_per_revolution_per_minute,
+    volt_per_revolution_per_minute_per_second,
+    volts,
 )
 
 
@@ -38,9 +38,9 @@ class RevMotor:
     _sim_position: rotations
     _sim_velocity: revolutions_per_minute
 
-    def __init__(self, *, motor_id: int, can_port_id: int = MOTOR_CAN_PORT) -> None:
+    def __init__(self, *, device_id: int, can_port_id: int = MOTOR_BUS_ID) -> None:
         self._ctrlr = SparkMax(
-            CANPort(can_port_id), motor_id, SparkMax.MotorType.BRUSHLESS
+            CANPort(can_port_id), device_id, SparkMax.MotorType.BRUSHLESS
         )
         self._pid = self._ctrlr.get_closed_loop_controller()
         self._encoder = self._ctrlr.get_encoder()
@@ -100,7 +100,7 @@ class RevMotor:
             return self._sim_position
         return self._encoder.get_position().get()
 
-    def set_voltage(self, voltage: voltage) -> None:
+    def set_voltage(self, voltage: volts) -> None:
         self._ctrlr.set_voltage(voltage)
 
     def set_throttle(self, throttle: float) -> None:
@@ -142,7 +142,7 @@ class RevMotorConfig:
     def set_spark_max_config(
         self,
         *,
-        current_limit: amps = 15,
+        current_limit: amperes = 15,
         inverted: bool = False,
         idle_break: bool = True,
         follower_mode_id: int | None = None,
@@ -191,10 +191,10 @@ class RevMotorConfig:
     def set_feed_forward_config(
         self,
         *,
-        s: voltage = 0.0,
-        v: volts_per_revolutions_per_minute = 0.0,
-        a: volts_per_revolutions_per_minute_per_second = 0.0,
-        cos: voltage = 0.0,
+        s: volts = 0.0,
+        v: volt_per_revolution_per_minute = 0.0,
+        a: volt_per_revolution_per_minute_per_second = 0.0,
+        cos: volts = 0.0,
         cos_ratio: float = 0.0,
     ) -> Self:
         self._feed_forward_config = FeedForwardConfig().svacr(s, v, a, cos, cos_ratio)
