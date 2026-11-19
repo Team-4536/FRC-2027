@@ -7,7 +7,6 @@ from controls.subsystemManager import SubsystemManager, Subsystems
 from subsystems.shooter import Shooter
 from subsystems.swerveDrive import SwerveDrive
 from subsystems.turret import Turret
-from telem.cameraManager import CameraManager
 from telem.networkTablesMixin import NetworkTablesMixin
 from telem.odometry import Odometry
 from utils.constants import MODULE_DISTANCE
@@ -45,9 +44,8 @@ class Robot(NetworkTablesMixin, TimedCommandRobot):
             ),
         )
 
-        self.subsystem_manager = SubsystemManager(
+        self.subsystem_manager: SubsystemManager = SubsystemManager(
             subsystems=subsystems,
-            cameras=CameraManager(),
             odometry=Odometry(
                 can_id=31,
                 swerve_kinematics=subsystems.swerve_drive.get_kinematics(),

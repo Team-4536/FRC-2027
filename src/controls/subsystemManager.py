@@ -8,7 +8,6 @@ from controls.inputs import Inputs
 from subsystems.shooter import Shooter
 from subsystems.swerveDrive import SwerveDrive
 from subsystems.turret import Turret
-from telem.cameraManager import CameraManager
 from telem.odometry import Odometry
 
 
@@ -21,7 +20,6 @@ class Subsystems(NamedTuple):
 @dataclass
 class SubsystemManager:
     subsystems: Subsystems
-    cameras: CameraManager
     odometry: Odometry
     inputs: Inputs
     autos: Autos
