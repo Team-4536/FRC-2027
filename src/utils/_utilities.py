@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from math import atan2, cos, hypot, sin
 
-from wpilib import Alliance, RobotBase, Timer
+from wpilib import Alliance, RobotBase, Timer, get_system_time
 from wpilib import MatchState as _MatchState
 from wpimath import Rotation2d, Translation2d
 
@@ -18,7 +18,7 @@ from utils.units import (
 
 
 # Adapted from https://stackoverflow.com/questions/76249636/class-properties-in-python-3-11
-class classproperty[T]:
+class classproperty[T]:  # noqa: N801
     def __init__(self, func: Callable[..., T]) -> None:
         self.fget = func
 

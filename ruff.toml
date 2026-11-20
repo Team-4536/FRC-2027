@@ -21,7 +21,7 @@ ignore = [
     "E501",     # Line too long                         (Added because it finds comments too long as well)
     "ERA",      # Commented-out code
     "FBT",      # Boolean positional argument
-#    "FIX",      # Line contains TODO, consider resolving the issue
+    "FIX",      # Line contains TODO, consider resolving the issue
     "INP",      # Namespace
     "N812",     # Lowercase imported as non-lowercase
     "N999",     # Invalid module name
@@ -34,8 +34,7 @@ ignore = [
     "PYI042",   # Type alias should be CamelCase
     "RUF",      # Default values
     "TC",       # Type import
-    "TD002",    # Missing author in TODO
-    "TD003",    # Missing issue link for this TODO
+    "TD",       # TODOs
 ]
 
 [lint.per-file-ignores]
