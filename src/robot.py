@@ -4,7 +4,6 @@ from wpimath import Pose2d
 from controls.autos import Autos
 from controls.inputs import Inputs
 from controls.subsystemManager import RobotSubsystems, SubsystemManager
-from subsystemBase import SubsystemBase
 from subsystems.swerveDrive import SwerveDrive
 from telem.networkTablesMixin import NetworkTablesMixin
 from telem.odometry import Odometry
