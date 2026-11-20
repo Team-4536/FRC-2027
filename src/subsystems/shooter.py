@@ -1,7 +1,6 @@
-from subsystems.turret import TurretTarget
-
 from subsystemBase import SubsystemBase
 from subsystems.revMotor import RevMotor
+from subsystems.turret import TurretTarget
 from utils.units import revolutions_per_minute
 
 

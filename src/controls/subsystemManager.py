@@ -3,13 +3,13 @@ from dataclasses import dataclass, fields
 from typing import NamedTuple
 
 from commands2 import cmd
-from subsystems.shooter import Shooter
-from subsystems.turret import Turret
 
 from controls.autos import Autos
 from controls.inputs import Inputs
 from subsystemBase import SubsystemBase
+from subsystems.shooter import Shooter
 from subsystems.swerveDrive import SwerveDrive
+from subsystems.turret import Turret
 from telem.odometry import Odometry
 
 

@@ -1,12 +1,12 @@
 from commands2 import Command, CommandScheduler, TimedCommandRobot
-from subsystems.shooter import Shooter
-from subsystems.turret import Turret
 from wpimath import Pose2d
 
 from controls.autos import Autos
 from controls.inputs import Inputs
 from controls.subsystemManager import RobotSubsystems, SubsystemManager
+from subsystems.shooter import Shooter
 from subsystems.swerveDrive import SwerveDrive
+from subsystems.turret import Turret
 from telem.networkTablesMixin import NetworkTablesMixin
 from telem.odometry import Odometry
 from utils.constants import MODULE_DISTANCE
