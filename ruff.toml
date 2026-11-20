@@ -34,7 +34,7 @@ ignore = [
     "PYI042",   # Type alias should be CamelCase
     "RUF",      # Default values
     "TC",       # Type import
-    "TD",    # TODOs
+    "TD",       # TODOs
 ]
 
 [lint.per-file-ignores]
