@@ -1,3 +1,5 @@
+"""Contains the numerical constants that are needed across our robot's codebase."""
+
 from math import e as E  # noqa: F401
 from math import pi as PI  # noqa: F401
 from math import tau as TAU  # noqa: F401

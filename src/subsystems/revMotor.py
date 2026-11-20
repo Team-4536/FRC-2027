@@ -30,8 +30,17 @@ from utils.units import (
     volts,
 )
 
+# TODO: Discuss whether it is worthwhile to include methods to easily create Spark Max Configs. Figure this out BEFORE making any
+#       changes to the methods that are put in place to do this so that we do not waste time on a side project.
+# - For oganization, we would can the config objects to be owned by their owner's class rather than being thrown in the bottom.
+#   Having methods will make this easier because without it, we would need to import every single config object that we would need
+#   into the subsystem's file which is messy and makes it harder to find the right classes.
+# - This would also hopefully make it easier to know what to include in each configuration object.
+
 
 class RevMotor:
+    """Controls a Rev SparkMax motor and handles configuration, limits, the closed loop controller, etc..."""
+
     _ctrlr: SparkMax
     _pid: SparkClosedLoopController
     _encoder: SparkRelativeEncoder
@@ -114,6 +123,8 @@ class RevMotor:
 
 
 class RevMotorConfig:
+    """A Rev SparkMax configuration object to make an easy configuration."""
+
     _spark_max_config: SparkBaseConfig = SparkMaxConfig()
 
     _closed_loop_config: ClosedLoopConfig = ClosedLoopConfig()
@@ -174,6 +185,8 @@ class RevMotorConfig:
         input_wrapping_min: float | None = None,
         input_wrapping_max: float | None = None,
     ) -> Self:
+        # TODO: (Refer to the TODO at the top of the file first) The input range no longer has methods to set. Figure out how it is done in 2027.
+
         self._closed_loop_config = (
             ClosedLoopConfig()
             .pid(p, i, d)
@@ -229,6 +242,7 @@ class RevMotorConfig:
         reverse_normally_closed: bool = True,
     ) -> Self:
         config = LimitSwitchConfig()
+        # TODO: (Refer to the TODO at the top of the file first) WPILib has removed the function to set whether each limit (forward and back) is enable or not--change this method to correct for this
 
         # if forwardEnabled:
         if True:

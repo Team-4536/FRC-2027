@@ -13,6 +13,10 @@ from utils.units import radians_per_second
 
 
 class Odometry(SubsystemBase):
+    """Owns all of the odometry information of the robot, including the gyroscope and the robot's estimated position.
+    - `update_gyro` and `update_pose_estimator` must be called every loop to keep them up-to-date. They should also run while the robot is disabled.
+    """
+
     _gyro: Gyroscope
     _pose_estimator: SwerveDrive4PoseEstimator
     _odom_field: Field2d
@@ -41,9 +45,6 @@ class Odometry(SubsystemBase):
         self._odom_field = Field2d()
         self._publish_field()
 
-    def get_gyro_angle(self) -> Rotation2d:
-        return self._gyro.getRotation2d()
-
     def update_gyro(self, angular_velocity: radians_per_second = 0.0) -> None:
         self._gyro.update(angular_velocity=angular_velocity)
 
@@ -62,6 +63,9 @@ class Odometry(SubsystemBase):
         )
         self._odom_field.set_robot_pose(self.get_pose())
         self._publish_field()
+
+    def get_gyro_angle(self) -> Rotation2d:
+        return self._gyro.getRotation2d()
 
     def get_pose(self) -> Pose2d:
         return self._pose_estimator.get_estimated_position()

@@ -6,6 +6,8 @@ from utils.units import degrees, radians_per_second
 
 
 class Gyroscope(Navx):
+    """Wraps the Navx gyroscope object to add support for simulating the robot's gyro."""
+
     _sim_yaw: Rotation2d = Rotation2d()
     _angle_adjustment: Rotation2d = Rotation2d()
 
@@ -29,4 +31,5 @@ class Gyroscope(Navx):
         return super().getRotation2d() or Rotation2d()
 
     def update(self, angular_velocity: radians_per_second) -> None:
+        """Must be called every 20ms or cycle to adjust the simulated values of the gyroscope."""
         self._sim_yaw += Rotation2d(angular_velocity * MatchData.dt)

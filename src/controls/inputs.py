@@ -5,6 +5,8 @@ from utils import CircularScalar, Scalar
 
 
 class Inputs:
+    """Owns the XBox controller object and calculated what subsystems should be doing what during teleop."""
+
     _drive_ctrlr: CommandXboxController
     _mech_ctrlr: CommandXboxController
 
@@ -12,9 +14,9 @@ class Inputs:
     _circular_drive_scalar: CircularScalar
     _linear_scalar: Scalar
 
-    def __init__(self, drivePort: int = 0, mechPort: int = 1) -> None:
-        self._drive_ctrlr = CommandXboxController(drivePort)
-        self._mech_ctrlr = CommandXboxController(mechPort)
+    def __init__(self, drive_port: int = 0, mech_port: int = 1) -> None:
+        self._drive_ctrlr = CommandXboxController(drive_port)
+        self._mech_ctrlr = CommandXboxController(mech_port)
 
         self._linear_drive_scalar = Scalar()
         self._circular_drive_scalar = CircularScalar()

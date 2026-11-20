@@ -305,12 +305,12 @@ def get_tangent_angle(translation: Translation2d) -> radians:
 
 
 def get_contributed_rotation(
-    tangentAngle: radians, vector: Translation2d
+    tangent_angle: radians, vector: Translation2d
 ) -> meters_per_second:
     if vector.norm() < NEAR_ZERO:
         return 0
 
     vector_angle = vector.angle() or Rotation2d()
-    contributed_vector: float = cos(tangentAngle - vector_angle.radians())
+    contributed_vector: float = cos(tangent_angle - vector_angle.radians())
 
     return vector.norm() * contributed_vector

@@ -1,58 +1,46 @@
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, fields
 from typing import NamedTuple
-
-from commands2 import cmd
 
 from controls.autos import Autos
 from controls.inputs import Inputs
-from subsystems.shooter import Shooter
+from subsystemBase import SubsystemBase
 from subsystems.swerveDrive import SwerveDrive
-from subsystems.turret import Turret
 from telem.odometry import Odometry
 
 
-class Subsystems(NamedTuple):
-    shooter: Shooter
+class RobotSubsystems(NamedTuple):
+    """The list of each of our physic subsystems (i.e. subsysems that controls or owns a physical component of our robot).
+    - This list should not include any subsystem object, as some subsystem objects are not physical subsystems.
+    """
+
     swerve_drive: SwerveDrive
-    turret: Turret
 
 
 @dataclass
 class SubsystemManager:
-    subsystems: Subsystems
+    """Owns and runs."""
+
+    subsystems: RobotSubsystems
     odometry: Odometry
     inputs: Inputs
     autos: Autos
 
     def __post_init__(self) -> None:
-        drive_command = cmd.run(
-            self._drive_swerve_drive,
-            self.subsystems.swerve_drive,
-        )
+        """Defines and schedules all of the commands to run during teleop.
+        - Commands should call local, private method to organize the code.
+        """
 
-        odometry_command = cmd.run(
-            self._update_odometry,
-            self.odometry,
-        ).ignoring_disable(True)
+    def get_subsystems(self) -> Iterable[SubsystemBase]:
+        subsystems = list(self.subsystems)
 
-        self.odometry.set_default_command(odometry_command)
-        self.subsystems.swerve_drive.set_default_command(drive_command)
+        for field in fields(self):
+            attr = getattr(self, field.name)
+            if isinstance(attr, SubsystemBase):
+                subsystems.append(attr)
 
-    def _update_odometry(self) -> None:
-        odom = self.odometry
-        drive = self.subsystems.swerve_drive
-
-        odom.update_gyro(drive.get_angular_velocity())
-        odom.update_pose_estimator(
-            odom.get_gyro_angle(),
-            drive.get_module_positions(),
-        )
-
-    def _drive_swerve_drive(self) -> None:
-        self.subsystems.swerve_drive.drive(
-            self.inputs.calculate_drive(self.odometry.get_gyro_angle())
-        )
+        return subsystems
 
     def disabled(self) -> None:
-        for s in self.subsystems:
-            s.disabled()
+        for subsystem in self.get_subsystems():
+            subsystem.disabled()
