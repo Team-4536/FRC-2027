@@ -19,28 +19,37 @@ from rev import (
 from wpilib import CANPort
 
 from utils import MatchData
-from utils.constants import BATTERY_VOLTS, MOTOR_CAN_PORT
+from utils.constants import BATTERY_VOLTS, MOTOR_BUS_ID
 from utils.units import (
-    amps,
+    amperes,
     revolutions_per_minute,
     revolutions_per_minute_per_second,
     rotations,
-    voltage,
-    volts_per_revolutions_per_minute,
-    volts_per_revolutions_per_minute_per_second,
+    volt_per_revolution_per_minute,
+    volt_per_revolution_per_minute_per_second,
+    volts,
 )
+
+# TODO: Discuss whether it is worthwhile to include methods to easily create Spark Max Configs. Figure this out BEFORE making any
+#       changes to the methods that are put in place to do this so that we do not waste time on a side project.
+# - For oganization, we would can the config objects to be owned by their owner's class rather than being thrown in the bottom.
+#   Having methods will make this easier because without it, we would need to import every single config object that we would need
+#   into the subsystem's file which is messy and makes it harder to find the right classes.
+# - This would also hopefully make it easier to know what to include in each configuration object.
 
 
 class RevMotor:
+    """Controls a Rev SparkMax motor and handles configuration, limits, the closed loop controller, etc..."""
+
     _ctrlr: SparkMax
     _pid: SparkClosedLoopController
     _encoder: SparkRelativeEncoder
     _sim_position: rotations
     _sim_velocity: revolutions_per_minute
 
-    def __init__(self, *, motor_id: int, can_port_id: int = MOTOR_CAN_PORT) -> None:
+    def __init__(self, *, device_id: int, can_port_id: int = MOTOR_BUS_ID) -> None:
         self._ctrlr = SparkMax(
-            CANPort(can_port_id), motor_id, SparkMax.MotorType.BRUSHLESS
+            CANPort(can_port_id), device_id, SparkMax.MotorType.BRUSHLESS
         )
         self._pid = self._ctrlr.get_closed_loop_controller()
         self._encoder = self._ctrlr.get_encoder()
@@ -100,7 +109,7 @@ class RevMotor:
             return self._sim_position
         return self._encoder.get_position().get()
 
-    def set_voltage(self, voltage: voltage) -> None:
+    def set_voltage(self, voltage: volts) -> None:
         self._ctrlr.set_voltage(voltage)
 
     def set_throttle(self, throttle: float) -> None:
@@ -114,6 +123,8 @@ class RevMotor:
 
 
 class RevMotorConfig:
+    """A Rev SparkMax configuration object to make an easy configuration."""
+
     _spark_max_config: SparkBaseConfig = SparkMaxConfig()
 
     _closed_loop_config: ClosedLoopConfig = ClosedLoopConfig()
@@ -142,7 +153,7 @@ class RevMotorConfig:
     def set_spark_max_config(
         self,
         *,
-        current_limit: amps = 15,
+        current_limit: amperes = 15,
         inverted: bool = False,
         idle_break: bool = True,
         follower_mode_id: int | None = None,
@@ -174,6 +185,8 @@ class RevMotorConfig:
         input_wrapping_min: float | None = None,
         input_wrapping_max: float | None = None,
     ) -> Self:
+        # TODO: (Refer to the TODO at the top of the file first) The input range no longer has methods to set. Figure out how it is done in 2027.
+
         self._closed_loop_config = (
             ClosedLoopConfig()
             .pid(p, i, d)
@@ -191,10 +204,10 @@ class RevMotorConfig:
     def set_feed_forward_config(
         self,
         *,
-        s: voltage = 0.0,
-        v: volts_per_revolutions_per_minute = 0.0,
-        a: volts_per_revolutions_per_minute_per_second = 0.0,
-        cos: voltage = 0.0,
+        s: volts = 0.0,
+        v: volt_per_revolution_per_minute = 0.0,
+        a: volt_per_revolution_per_minute_per_second = 0.0,
+        cos: volts = 0.0,
         cos_ratio: float = 0.0,
     ) -> Self:
         self._feed_forward_config = FeedForwardConfig().svacr(s, v, a, cos, cos_ratio)
@@ -229,6 +242,7 @@ class RevMotorConfig:
         reverse_normally_closed: bool = True,
     ) -> Self:
         config = LimitSwitchConfig()
+        # TODO: (Refer to the TODO at the top of the file first) WPILib has removed the function to set whether each limit (forward and back) is enable or not--change this method to correct for this
 
         # if forwardEnabled:
         if True:

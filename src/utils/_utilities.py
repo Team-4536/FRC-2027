@@ -1,22 +1,24 @@
 from collections.abc import Callable
-from math import atan2, cos, hypot, sin, tau
+from math import atan2, cos, hypot, sin
 
-from phoenix6.units import volt as voltage
-from wpilib import Alliance, MatchState, RobotBase, Timer, get_system_time
+from wpilib import Alliance, RobotBase, Timer
+from wpilib import MatchState as _MatchState
+from wpimath import Rotation2d, Translation2d
 
 from subsystemBase import SubsystemBase
-from utils.constants import BATTERY_VOLTS, NEAR_ZERO
+from utils.constants import BATTERY_VOLTS, NEAR_ZERO, PI, TAU
 from utils.units import (
     meters,
     meters_per_second,
     radians,
     revolutions_per_minute,
     seconds,
+    volts,
 )
 
 
 # Adapted from https://stackoverflow.com/questions/76249636/class-properties-in-python-3-11
-class classproperty[T]:  # noqa: N801
+class classproperty[T]:
     def __init__(self, func: Callable[..., T]) -> None:
         self.fget = func
 
@@ -24,7 +26,7 @@ class classproperty[T]:  # noqa: N801
         return self.fget(owner)
 
 
-class TimeData(SubsystemBase):
+class TimeData(SubsystemBase):  # TODO: Update for 2027 code structure
     _match_time: Timer
     _phase_time: Timer
 
@@ -119,7 +121,7 @@ class MatchData:
 
     @classproperty
     def alliance_side(self) -> Alliance | None:
-        return MatchState.get_alliance()
+        return _MatchState.get_alliance()
 
     @staticmethod
     def is_red() -> bool:
@@ -276,9 +278,7 @@ def mps_to_rpm(
     return speed / circumference * 60.0
 
 
-def rpm_to_volts(
-    rpm: revolutions_per_minute, max_rpm: revolutions_per_minute
-) -> voltage:
+def rpm_to_volts(rpm: revolutions_per_minute, max_rpm: revolutions_per_minute) -> volts:
     """Convert revolutions per minute into volts."""
     return (rpm / max_rpm) * BATTERY_VOLTS
 
@@ -288,7 +288,7 @@ def wrap_angle(angle: radians) -> radians:
     if is_near_zero(angle):
         return 0.0
 
-    return angle % (tau * sign(angle))
+    return angle % (TAU * sign(angle))
 
 
 def inverse_tan(x: float, y: float) -> radians:
@@ -296,4 +296,20 @@ def inverse_tan(x: float, y: float) -> radians:
 
     :return: The inverse tangent in the range [0, 𝜏)
     """
-    return atan2(y, x) % tau
+    return atan2(y, x) % TAU
+
+
+def get_tangent_angle(translation: Translation2d) -> radians:
+    return inverse_tan(translation.y, translation.x) + PI / 2
+
+
+def get_contributed_rotation(
+    tangent_angle: radians, vector: Translation2d
+) -> meters_per_second:
+    if vector.norm() < NEAR_ZERO:
+        return 0
+
+    vector_angle = vector.angle() or Rotation2d()
+    contributed_vector: float = cos(tangent_angle - vector_angle.radians())
+
+    return vector.norm() * contributed_vector
