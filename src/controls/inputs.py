@@ -1,7 +1,6 @@
 from commands2.button import CommandXboxController
 from wpimath import ChassisVelocities, Rotation2d
 
-from subsystems.swerveDrive import SwerveDrive
 from utils import CircularScalar, Scalar
 
 
