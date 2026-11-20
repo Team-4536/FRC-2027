@@ -7,7 +7,6 @@ fixable = ["ALL"]
 unfixable = ["F401", "F841", "SIM114", "T201"]
 ignore = [
     "ARG002",   # Unused method argument                (Added because of the robotState argument in the subsystem methods)
-#    "C90",      # Too complex
     "COM812",   # Missing trailing commas               (Added because the rule conflicts with the ruff formatter)
     "CPY",      # Copywrite
     "D100",     # Missing docstring in public module
@@ -25,12 +24,8 @@ ignore = [
     "INP",      # Namespace
     "N812",     # Lowercase imported as non-lowercase
     "N999",     # Invalid module name
-#    "PGH003",   # Use specific rule codes when ignoring type issues
-#    "PLR0911",  # Too many return statements
     "PLR0912",  # Too many branches
     "PLR0913",  # Too many arguments in function definition
-    "PLR0917",  # Too many positional arguments (6 > 5)
-#    "PYI",      # Type redundancy
     "PYI042",   # Type alias should be CamelCase
     "RUF",      # Default values
     "TC",       # Type import
@@ -38,6 +33,6 @@ ignore = [
 ]
 
 [lint.per-file-ignores]
-"!src/subsystems/utils.py" = [  # Ignore these docstring rules in all files but utils.py
+"!src/utils/_utilities.py" = [  # Ignore these docstring rules in all files but utils.py
     "D",        # Docstrings
 ]

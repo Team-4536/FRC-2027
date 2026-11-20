@@ -81,19 +81,31 @@ class SwerveDrive(SubsystemBase):
     ) -> None:
         super().__init__()
 
-        self._modules = tuple(
+        self._modules = (
             SwerveModule(
-                drive_motor_id=drive,
-                azimuth_motor_id=azimuth,
-                azimuth_encoder_id=encoder,
-                position=Translation2d(x, y),
-            )
-            for drive, azimuth, encoder, x, y in [
-                (fl_drive_id, fl_azimuth_id, fl_encoder_id, module_dist, module_dist),
-                (fr_drive_id, fr_azimuth_id, fr_encoder_id, module_dist, -module_dist),
-                (bl_drive_id, bl_azimuth_id, bl_encoder_id, -module_dist, module_dist),
-                (br_drive_id, br_azimuth_id, br_encoder_id, -module_dist, -module_dist),
-            ]
+                drive_motor_id=fl_drive_id,
+                azimuth_motor_id=fl_azimuth_id,
+                azimuth_encoder_id=fl_encoder_id,
+                position=Translation2d(module_dist, module_dist),
+            ),
+            SwerveModule(
+                drive_motor_id=fr_drive_id,
+                azimuth_motor_id=fr_azimuth_id,
+                azimuth_encoder_id=fr_encoder_id,
+                position=Translation2d(module_dist, module_dist),
+            ),
+            SwerveModule(
+                drive_motor_id=bl_drive_id,
+                azimuth_motor_id=bl_azimuth_id,
+                azimuth_encoder_id=bl_encoder_id,
+                position=Translation2d(module_dist, module_dist),
+            ),
+            SwerveModule(
+                drive_motor_id=br_drive_id,
+                azimuth_motor_id=br_azimuth_id,
+                azimuth_encoder_id=br_encoder_id,
+                position=Translation2d(module_dist, module_dist),
+            ),
         )
 
         self._kinematics = SwerveDrive4Kinematics(*(m.distance for m in self._modules))
@@ -158,7 +170,13 @@ class SwerveDrive(SubsystemBase):
         SwerveModulePosition,
         SwerveModulePosition,
     ]:
-        return tuple(map(lambda module: module.module_position, self._modules))  # noqa: C417
+        modules = self._modules
+        return (
+            modules[0].module_position,
+            modules[1].module_position,
+            modules[2].module_position,
+            modules[3].module_position,
+        )
 
     def disabled(self) -> None:
         for module in self._modules:
