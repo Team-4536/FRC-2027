@@ -18,7 +18,7 @@ from utils.units import (
 
 
 # Adapted from https://stackoverflow.com/questions/76249636/class-properties-in-python-3-11
-class classproperty[T]:  # noqa: N801
+class classproperty[T]:
     def __init__(self, func: Callable[..., T]) -> None:
         self.fget = func
 
@@ -97,8 +97,7 @@ class MatchData:
 
     @staticmethod
     def get_time() -> seconds:  # TODO: Check if this has been moved or replaced
-        # return getTime()
-        return 0
+        return get_system_time()
 
     @staticmethod
     def is_simulation() -> bool:

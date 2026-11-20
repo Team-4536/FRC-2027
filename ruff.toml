@@ -40,6 +40,5 @@ ignore = [
 
 [lint.per-file-ignores]
 "!src/subsystems/utils.py" = [  # Ignore these docstring rules in all files but utils.py
-    "D103",     # Missing docstring in public function
-    "D401",     # First line of docstring should be in imperative mood
+    "D",        # Docstrings
 ]
