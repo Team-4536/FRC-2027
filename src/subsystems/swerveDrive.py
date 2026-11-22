@@ -33,7 +33,9 @@ class SwerveDrive(SubsystemBase):
             p=0.00019,
         )
         .set_feed_forward_config(v=0.00205)
-        .set_max_motion_config(2000.0, 50000.0, 1.0)
+        .set_max_motion_config(
+            max_velocity=2000.0, max_acceleration=50000.0, allowed_profile_error=1.0
+        )
         .get_spark_base_config()
     )
 
@@ -49,7 +51,9 @@ class SwerveDrive(SubsystemBase):
             input_wrapping_min=-SwerveModule.AZIMUTH_GEARING / 2.0,
             input_wrapping_max=SwerveModule.AZIMUTH_GEARING / 2.0,
         )
-        .set_max_motion_config(500.0, 10000.0, 0.2)
+        .set_max_motion_config(
+            max_velocity=500.0, max_acceleration=10000.0, allowed_profile_error=0.2
+        )
         .get_spark_base_config()
     )
 
