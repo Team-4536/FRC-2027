@@ -216,6 +216,7 @@ class RevMotorConfig:
 
     def set_max_motion_config(
         self,
+        *,
         max_velocity: revolutions_per_minute,
         max_acceleration: revolutions_per_minute_per_second,
         allowed_profile_error: rotations,
