@@ -2,8 +2,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass, fields
 from typing import NamedTuple
 
-from commands2 import cmd
-
 from controls.autos import Autos
 from controls.inputs import Inputs
 from subsystemBase import SubsystemBase
@@ -32,35 +30,8 @@ class SubsystemManager:
         """Define and schedule all of the commands to run during teleop.
         - Commands should call local, private method to organize the code.
         """
-        drive_command = cmd.run(
-            self._drive_swerve_drive,
-            self.subsystems.swerve_drive,
-        )
-
-        odometry_command = cmd.run(
-            self._update_odometry,
-            self.odometry,
-        ).ignoring_disable(True)
-
-        self.odometry.set_default_command(odometry_command)
-        self.subsystems.swerve_drive.set_default_command(drive_command)
-
-    def _update_odometry(self) -> None:
-        odom = self.odometry
-        drive = self.subsystems.swerve_drive
-
-        odom.update_gyro(
-            0.0
-        )  # TODO: Pass in the calculated angular velocity of the Swerve Drive
-        odom.update_pose_estimator(
-            odom.get_gyro_angle(),
-            drive.get_module_positions(),
-        )
-
-    def _drive_swerve_drive(self) -> None:
-        self.subsystems.swerve_drive.drive(
-            self.inputs.calculate_drive(self.odometry.get_gyro_angle())
-        )
+        swerve_drive = self.subsystems.swerve_drive
+        swerve_drive.set_default_command(swerve_drive.run(self._drive_teleop))
 
     def get_subsystems(self) -> Iterable[SubsystemBase]:
         subsystems = list(self.subsystems)
@@ -72,6 +43,18 @@ class SubsystemManager:
 
         return subsystems
 
+    def update_odometry(self) -> None:
+        """Must run every loop, including while disabled, before any commands use the robot's pose."""
+        self.odometry.update_pose_estimator(
+            gyro_angle=self.odometry.get_gyro_angle(),
+            wheel_positions=self.subsystems.swerve_drive.get_module_positions(),
+        )
+
     def disabled(self) -> None:
         for subsystem in self.get_subsystems():
             subsystem.disabled()
+
+    def _drive_teleop(self) -> None:
+        self.subsystems.swerve_drive.drive(
+            self.inputs.calculate_drive(self.odometry.get_gyro_angle())
+        )

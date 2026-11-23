@@ -9,12 +9,11 @@ from wpimath import (
 
 from subsystemBase import SubsystemBase
 from telem.gyroscope import Gyroscope
-from utils.units import radians_per_second
 
 
 class Odometry(SubsystemBase):
     """Owns all of the odometry information of the robot, including the gyroscope and the robot's estimated position.
-    - `update_gyro` and `update_pose_estimator` must be called every loop to keep them up-to-date. They should also run while the robot is disabled.
+    - `update_pose_estimator` must be called every loop to keep it up-to-date. It should also run while the robot is disabled.
     """
 
     _gyro: Gyroscope
@@ -44,9 +43,6 @@ class Odometry(SubsystemBase):
         )
         self._odom_field = Field2d()
         self._publish_field()
-
-    def update_gyro(self, angular_velocity: radians_per_second) -> None:
-        self._gyro.update(angular_velocity=angular_velocity)
 
     def update_pose_estimator(
         self,

@@ -4,16 +4,20 @@ from wpimath import Pose2d
 from controls.autos import Autos
 from controls.inputs import Inputs
 from controls.subsystemManager import RobotSubsystems, SubsystemManager
+from sim.swerveDriveSim import SwerveDriveSim
 from subsystems.swerveDrive import SwerveDrive
 from telem.networkTablesMixin import NetworkTablesMixin
 from telem.odometry import Odometry
 from utils.units import seconds
+
+GYRO_CAN_ID = 31  # TODO: Update this ID to be the real one. This is just a placeholder
 
 
 class Robot(NetworkTablesMixin, TimedCommandRobot):
     """An override of the TimedCommandRobot class to run the CommandScheduler and owns every part of the robot. Runs every 20ms, ideally."""
 
     autonomous_command: Command | None
+    swerve_drive_sim: SwerveDriveSim | None
     subsystem_manager: SubsystemManager
 
     def __init__(
@@ -23,15 +27,16 @@ class Robot(NetworkTablesMixin, TimedCommandRobot):
 
         self.autonomous_command = None
 
-        subsystems = RobotSubsystems(swerve_drive=SwerveDrive())
+        subsystems = RobotSubsystems(swerve_drive=SwerveDrive(period=self.get_period()))
+        init_pose = Pose2d()  # TODO: Replace this with the real initial pose of the robot, or at least a good guess, if possible
 
         self.subsystem_manager = SubsystemManager(
             subsystems=subsystems,
             odometry=Odometry(
-                can_id=31,  # TODO: Update this ID to be the real one. This is just a placeholder
+                can_id=GYRO_CAN_ID,
                 swerve_kinematics=subsystems.swerve_drive.get_kinematics(),
                 swerve_module_positions=subsystems.swerve_drive.get_module_positions(),
-                init_pose=Pose2d(),  # TODO: Replace this with the real initial pose of the robot, or at least a good guess, if possible
+                init_pose=init_pose,
             ),
             inputs=Inputs(),
             autos=Autos(),
@@ -41,7 +46,14 @@ class Robot(NetworkTablesMixin, TimedCommandRobot):
             *self.subsystem_manager.get_subsystems()
         )
 
+        self.swerve_drive_sim = None
+        if self.is_simulation():
+            self.swerve_drive_sim = SwerveDriveSim(
+                subsystems.swerve_drive, gyro_can_id=GYRO_CAN_ID, init_pose=init_pose
+            )
+
     def robot_periodic(self) -> None:
+        self.subsystem_manager.update_odometry()
         CommandScheduler.get_instance().run()
 
     def autonomous_init(self) -> None:
@@ -67,4 +79,5 @@ class Robot(NetworkTablesMixin, TimedCommandRobot):
         pass
 
     def simulation_periodic(self) -> None:
-        pass
+        if self.swerve_drive_sim is not None:
+            self.swerve_drive_sim.update(self.get_period())

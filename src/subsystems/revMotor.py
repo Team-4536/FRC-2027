@@ -18,7 +18,6 @@ from rev import (
 )
 from wpilib import CANPort
 
-from utils import MatchData
 from utils.constants import BATTERY_VOLTS, MOTOR_BUS_ID
 from utils.units import (
     amperes,
@@ -44,8 +43,6 @@ class RevMotor:
     _ctrlr: SparkMax
     _pid: SparkClosedLoopController
     _encoder: SparkRelativeEncoder
-    _sim_position: rotations
-    _sim_velocity: revolutions_per_minute
 
     def __init__(self, *, device_id: int, can_port_id: int = MOTOR_BUS_ID) -> None:
         self._ctrlr = SparkMax(
@@ -53,8 +50,6 @@ class RevMotor:
         )
         self._pid = self._ctrlr.get_closed_loop_controller()
         self._encoder = self._ctrlr.get_encoder()
-        self._sim_position = 0.0
-        self._sim_velocity = 0.0
 
     def configure(self, *, config: SparkBaseConfig | RevMotorConfig) -> None:
         self._ctrlr.configure(
@@ -87,26 +82,14 @@ class RevMotor:
             setpoint=rpm,
             ctrl=SparkMax.ControlType.MAX_MOTION_VELOCITY_CONTROL,
         )
-        if MatchData.is_simulation():
-            self._sim_velocity = rpm
-            self._sim_position += rpm * MatchData.dt / 60.0
-            self._encoder.set_position(self._sim_position)
 
     def get_velocity(self) -> revolutions_per_minute:
-        if MatchData.is_simulation():
-            return self._sim_velocity
         return self._encoder.get_velocity().get()
 
     def set_position(self, rotation: rotations) -> None:
         self._pid.set_setpoint(setpoint=rotation, ctrl=SparkMax.ControlType.POSITION)
-        if MatchData.is_simulation():
-            self._sim_velocity = 0.0
-            self._sim_position = rotation
-            self._encoder.set_position(rotation)
 
     def get_position(self) -> rotations:
-        if MatchData.is_simulation():
-            return self._sim_position
         return self._encoder.get_position().get()
 
     def set_voltage(self, voltage: volts) -> None:
@@ -114,6 +97,10 @@ class RevMotor:
 
     def set_throttle(self, throttle: float) -> None:
         self.set_voltage(throttle * BATTERY_VOLTS)
+
+    def get_controller(self) -> SparkMax:
+        """The underlying SparkMax, e.g. for attaching a `SparkMaxSim` in simulation."""
+        return self._ctrlr
 
     def get_encoder(self) -> SparkRelativeEncoder:
         return self._encoder
