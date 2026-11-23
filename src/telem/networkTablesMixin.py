@@ -66,8 +66,10 @@ class NetworkTablesMixin:
         *,
         is_tunable: bool = False,
         element_type: type[Any] | None = None,
+        type_string: str = "",
     ) -> None:
-        """Publish a value. Sequences that can be empty need `element_type` (e.g. `float`, or a struct class like `Pose2d`)."""
+        """Publish a value. Sequences that can be empty need `element_type` (e.g. `float`, or a struct class like `Pose2d`);
+        `type_string` marks a string's format (e.g. "json")."""
         if not is_tunable:
             if (
                 element_type is None
@@ -76,7 +78,9 @@ class NetworkTablesMixin:
                 and len(value) > 0
             ):
                 element_type = type(value[0])
-            self._table.log(name, value, element_type=element_type)
+            self._table.log(
+                name, value, element_type=element_type, type_string=type_string
+            )
         else:
             tunable = Tunable(value)
             publish(name, tunable)
