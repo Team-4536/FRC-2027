@@ -129,8 +129,8 @@ class SwerveModule:
         :return: The velocity actually commanded, after optimizing and cosine scaling.
         """
         current_angle = self.get_angle()
-        desired.optimize(current_angle)
-        desired.cosine_scale(current_angle)
+        # In robotpy 2027 these return a new SwerveModuleVelocity (in 2026 they modified it in place)
+        desired = desired.optimize(current_angle).cosine_scale(current_angle)
 
         wheel_rps = desired.velocity / self.WHEEL_CIRCUMFERENCE
         self._drive_motor.set_velocity(wheel_rps * self.DRIVE_GEARING * 60.0)
