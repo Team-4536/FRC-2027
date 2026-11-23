@@ -72,6 +72,10 @@ class Odometry(SubsystemBase):
         """
         self._pose_estimator.add_vision_measurement(pose, timestamp, std_devs)
 
+    def reset_pose(self, pose: Pose2d) -> None:
+        """Tell odometry where the robot is (e.g. a known starting position)."""
+        self._pose_estimator.reset_pose(pose)
+
     def get_gyro_angle(self) -> Rotation2d:
         return self._gyro.getRotation2d()
 
