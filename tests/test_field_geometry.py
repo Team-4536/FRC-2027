@@ -1,4 +1,4 @@
-"""Tests for the simple 2D field collision used by the drivetrain sim."""
+"""Tests for the simple 2D field geometry shared by odometry and the drivetrain sim."""
 
 import json
 from pathlib import Path
@@ -7,7 +7,7 @@ from math import isclose, pi, sqrt
 import pytest
 from wpimath import Pose2d, Rotation2d
 
-from sim.fieldCollision import DEFAULT_FIELD, ConvexPolygon, FieldGeometry
+from telem.fieldGeometry import DEFAULT_FIELD, ConvexPolygon, FieldGeometry
 
 SIZE = 0.8  # robot bumper length and width
 HALF = SIZE / 2
@@ -78,23 +78,21 @@ def test_concave_polygon_is_rejected() -> None:
 def test_load_field_file(tmp_path: Path) -> None:
     path = tmp_path / "field.json"
     path.write_text(
-        json.dumps(
-            {
-                "name": "test",
-                "boundary": [[0, 0], [10, 0], [10, 5], [0, 5]],
-                "obstacles": [
-                    {"name": "tri", "polygon": [[1, 1], [2, 1], [1.5, 2]]},
-                    {
-                        "name": "box",
-                        "rect": {
-                            "center": [5, 2.5],
-                            "size": [1, 2],
-                            "rotation_deg": 90,
-                        },
+        json.dumps({
+            "name": "test",
+            "boundary": [[0, 0], [10, 0], [10, 5], [0, 5]],
+            "obstacles": [
+                {"name": "tri", "polygon": [[1, 1], [2, 1], [1.5, 2]]},
+                {
+                    "name": "box",
+                    "rect": {
+                        "center": [5, 2.5],
+                        "size": [1, 2],
+                        "rotation_deg": 90,
                     },
-                ],
-            }
-        )
+                },
+            ],
+        })
     )
     field = FieldGeometry.load(path)
     assert [o.name for o in field.obstacles] == ["tri", "box"]

@@ -7,6 +7,7 @@ from controls.subsystemManager import RobotSubsystems, SubsystemManager
 from sim.swerveDriveSim import SwerveDriveSim
 from sim.visionSim import VisionSim
 from subsystems.swerveDrive import SwerveDrive
+from telem.fieldGeometry import FieldGeometry
 from telem.networkTablesMixin import NetworkTablesMixin
 from telem.odometry import Odometry
 from telem.vision import CAMERAS, Vision
@@ -38,6 +39,7 @@ class Robot(NetworkTablesMixin, TimedCommandRobot):
             swerve_kinematics=subsystems.swerve_drive.get_kinematics(),
             swerve_module_positions=subsystems.swerve_drive.get_module_positions(),
             init_pose=init_pose,
+            field=FieldGeometry.load(),
         )
         self.subsystem_manager = SubsystemManager(
             subsystems=subsystems,

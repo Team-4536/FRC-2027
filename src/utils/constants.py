@@ -11,3 +11,7 @@ NEAR_ZERO: float = 1e-4
 MOTOR_BUS_ID: int = 0
 
 MODULE_DISTANCE: meters = inches_to_meters(10.875)
+
+# TODO: Placeholder until the 2027 robot exists
+BUMPER_LENGTH: meters = inches_to_meters(34)  # front to back, outside the bumpers
+BUMPER_WIDTH: meters = inches_to_meters(34)  # side to side, outside the bumpers

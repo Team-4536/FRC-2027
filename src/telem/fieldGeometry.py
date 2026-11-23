@@ -1,12 +1,14 @@
-"""Simple 2D field collision for the drivetrain sim.
+"""Simple 2D field geometry: the walls and obstacles, and keeping a robot outside them.
+
+Shared by the robot code (odometry won't believe the robot is inside a wall) and the drivetrain sim (the
+simulated robot can't drive through one).
 
 A field file (JSON, meters, WPILib field coordinates) has a convex `boundary` the robot must stay inside and
 convex `obstacles` it must stay out of. Obstacles are either `{"name", "polygon": [[x, y], ...]}` or
 `{"name", "rect": {"center": [x, y], "size": [length, width], "rotation_deg": 0}}`.
 
-The robot is its bumper rectangle. After each physics step, `resolve` pushes the robot out of anything it
-overlaps (translation only, using the separating axis theorem). The wheels keep turning while pushed
-against a wall, so the robot's odometry drifts from its true pose the way a real slipping robot's does.
+The robot is its bumper rectangle. `resolve` pushes it out of anything it overlaps (translation only, using
+the separating axis theorem).
 """
 
 import json
@@ -26,7 +28,7 @@ MIN_POLYGON_POINTS = 3
 # Overlaps this small are still resolved but not reported, so a robot sliding along a wall with a tiny
 # heading error doesn't flicker in and out of contact
 CONTACT_TOLERANCE: meters = 0.001
-DEFAULT_FIELD = Path(__file__).parent / "fields" / "perimeter2026.json"
+DEFAULT_FIELD = Path(__file__).parent / "fieldLayouts" / "perimeter2026.json"
 
 
 def _dot(a: Point, b: Point) -> float:

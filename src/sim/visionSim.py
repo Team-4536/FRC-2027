@@ -16,7 +16,7 @@ from math import acos, atan2, cos, degrees, hypot, radians, sin, tan
 from wpilib import Timer
 from wpimath import Pose2d, Pose3d, Rotation2d, Rotation3d, Translation3d
 
-from sim.fieldCollision import FieldGeometry
+from telem.fieldGeometry import FieldGeometry
 from telem.networkTablesMixin import NetworkTablesMixin
 from telem.vision import CameraConfig, Vision, VisionEstimate, load_tag_layout
 from utils.units import meters, seconds

@@ -7,7 +7,7 @@ robot. Each loop this module:
 - Pushes the chassis (a rigid body with mass and rotational inertia) with each wheel's carpet friction, which
   grows with slip up to the coefficient of friction times the wheel's share of the weight. Wheels can slip,
   skid sideways, or stall.
-- Keeps the chassis on the field with `sim/fieldCollision.py`: walls stop motion into them, so the wheels
+- Keeps the chassis on the field with `telem/fieldGeometry.py`: walls stop motion into them, so the wheels
   stall or spin in place, as on a real robot.
 - Writes the results back into the simulated SPARK encoders and currents, the CANcoders, and the NavX
   (heading, turn rate, and acceleration, including the spike when the robot hits a wall).
@@ -30,10 +30,16 @@ from wpimath import (
     Translation2d,
 )
 
-from sim.fieldCollision import DEFAULT_FIELD, FieldGeometry
 from subsystems.swerveDrive import SwerveDrive, SwerveModule
+from telem.fieldGeometry import DEFAULT_FIELD, FieldGeometry
 from telem.networkTablesMixin import NetworkTablesMixin
-from utils.constants import MODULE_DISTANCE, NEAR_ZERO, TAU
+from utils.constants import (
+    BUMPER_LENGTH,
+    BUMPER_WIDTH,
+    MODULE_DISTANCE,
+    NEAR_ZERO,
+    TAU,
+)
 from utils.units import (
     kilogram_square_meters,
     kilograms,
@@ -57,8 +63,6 @@ WHEEL_FRICTION = 1.1  # treaded wheels on carpet
 # Slip speed at which a wheel reaches full friction. Below the friction limit a stalled wheel creeps at about
 # this speed times (force / limit), so it should be small; the chassis steps need it to be at least ~0.01 m/s.
 FULL_GRIP_SLIP: meters_per_second = 0.02
-BUMPER_LENGTH: meters = 0.86  # front to back, outside the bumpers
-BUMPER_WIDTH: meters = 0.86  # side to side, outside the bumpers
 GRAVITY = 9.81
 
 # The physics runs in 0.5 ms slices. The stiffest part (a wheel gripping the carpet) is solved implicitly; the

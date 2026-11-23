@@ -2,7 +2,7 @@
 
 from wpimath import Pose2d, Pose3d, Rotation2d, Rotation3d, Translation3d
 
-from sim.fieldCollision import ConvexPolygon, FieldGeometry
+from telem.fieldGeometry import ConvexPolygon, FieldGeometry
 from sim.visionSim import VisionSim
 from telem.vision import CAMERAS, Vision, VisionEstimate, load_tag_layout
 
@@ -29,7 +29,14 @@ def estimate(
     distance: float = 2.0,
     ambiguity: float = 0.0,
 ) -> VisionEstimate:
-    return VisionEstimate("cam", Pose3d(Translation3d(x, y, z), Rotation3d()), 1.5, tags, distance, ambiguity)
+    return VisionEstimate(
+        "cam",
+        Pose3d(Translation3d(x, y, z), Rotation3d()),
+        1.5,
+        tags,
+        distance,
+        ambiguity,
+    )
 
 
 def make_vision() -> tuple[Vision, FakeOdometry]:
@@ -71,14 +78,20 @@ def test_single_tag_must_agree_with_odometry_but_multi_tag_need_not() -> None:
 
 
 def sim(*obstacles: ConvexPolygon) -> VisionSim:
-    boundary = ConvexPolygon.from_points("boundary", [(0, 0), (16.541, 0), (16.541, 8.069), (0, 8.069)])
+    boundary = ConvexPolygon.from_points(
+        "boundary", [(0, 0), (16.541, 0), (16.541, 8.069), (0, 8.069)]
+    )
     vision, _ = make_vision()
     return VisionSim(vision, CAMERAS, FieldGeometry("test", boundary, obstacles))
 
 
 def visible(vision_sim: VisionSim, x: float, y: float, heading_deg: float) -> set[int]:
     robot = Pose3d(Pose2d(x, y, Rotation2d.from_degrees(heading_deg)))
-    return {tag.id for camera in vision_sim._cameras for tag in vision_sim._visible_tags(camera, robot)}
+    return {
+        tag.id
+        for camera in vision_sim._cameras
+        for tag in vision_sim._visible_tags(camera, robot)
+    }
 
 
 def test_blue_wall_tags_visible_when_facing_them() -> None:
