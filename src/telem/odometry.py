@@ -9,6 +9,7 @@ from wpimath import (
 
 from subsystemBase import SubsystemBase
 from telem.gyroscope import Gyroscope
+from utils.units import seconds
 
 
 class Odometry(SubsystemBase):
@@ -59,6 +60,17 @@ class Odometry(SubsystemBase):
         )
         self._odom_field.set_robot_pose(self.get_pose())
         self._publish_field()
+
+    def add_vision_measurement(
+        self,
+        pose: Pose2d,
+        timestamp: seconds,
+        std_devs: tuple[float, float, float],
+    ) -> None:
+        """Correct the estimate with a vision pose, captured at `timestamp` (Timer.get_monotonic_timestamp()'s clock).
+        `std_devs` are x and y in meters and heading in radians; larger means trusted less.
+        """
+        self._pose_estimator.add_vision_measurement(pose, timestamp, std_devs)
 
     def get_gyro_angle(self) -> Rotation2d:
         return self._gyro.getRotation2d()

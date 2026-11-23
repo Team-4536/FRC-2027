@@ -7,6 +7,7 @@ from controls.inputs import Inputs
 from subsystemBase import SubsystemBase
 from subsystems.swerveDrive import SwerveDrive
 from telem.odometry import Odometry
+from telem.vision import Vision
 
 
 class RobotSubsystems(NamedTuple):
@@ -23,6 +24,7 @@ class SubsystemManager:
 
     subsystems: RobotSubsystems
     odometry: Odometry
+    vision: Vision
     inputs: Inputs
     autos: Autos
 
