@@ -13,7 +13,14 @@ from wpimath import (
 from subsystemBase import SubsystemBase
 from subsystems.revMotor import RevMotor, RevMotorConfig
 from utils.constants import MODULE_DISTANCE, PI, TAU
-from utils.units import inches_to_meters, meters, meters_per_second, rotations, seconds
+from utils.units import (
+    amperes,
+    inches_to_meters,
+    meters,
+    meters_per_second,
+    rotations,
+    seconds,
+)
 
 type ModulePositions = tuple[
     SwerveModulePosition,
@@ -44,10 +51,12 @@ class SwerveModule:
         NEO_FREE_SPEED_RPM / 60.0 / DRIVE_GEARING * WHEEL_CIRCUMFERENCE
     )
 
+    DRIVE_CURRENT_LIMIT: amperes = 40
+
     # TODO: Tune on the real robot. kV is the NEO's 1/473 volts per RPM; the acceleration limit roughly matches carpet traction
     DRIVE_CONFIG: RevMotorConfig = (
         RevMotorConfig()
-        .set_spark_max_config(current_limit=40)
+        .set_spark_max_config(current_limit=DRIVE_CURRENT_LIMIT)
         .set_closed_loop_config(p=0.0002)
         .set_feed_forward_config(v=1.0 / 473.0)
         .set_max_motion_config(
