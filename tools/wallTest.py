@@ -130,7 +130,7 @@ def run(use_vision: bool, reorder: bool) -> tuple[list[Sample], str]:
                     odom_x=odom.x,
                     odom_y=odom.y,
                     odom_heading=odom.rotation().degrees(),
-                    contacts=" ".join(drive_sim.get_contacts()),
+                    contacts="; ".join(drive_sim.get_contacts()),
                     vision_accepted=manager.vision._accepted,  # noqa: SLF001
                 )
             )
@@ -162,7 +162,7 @@ def report(
         if not move_samples:
             continue
         last = move_samples[-1]
-        touching = sorted({c for s in move_samples for c in s.contacts.split()})
+        touching = sorted({c for s in move_samples for c in s.contacts.split("; ") if s.contacts})
         print(
             f"{move.name:26s} {last.error:10.2f} m {max(s.error for s in move_samples):8.2f} m"
             f" {last.heading_error:9.1f}°  {last.vision_accepted - move_samples[0].vision_accepted:9d}"

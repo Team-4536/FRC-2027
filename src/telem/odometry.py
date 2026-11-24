@@ -12,7 +12,7 @@ from wpimath import (
 from subsystemBase import SubsystemBase
 from telem.fieldGeometry import FieldGeometry
 from telem.gyroscope import Gyroscope
-from utils.constants import BUMPER_LENGTH, BUMPER_WIDTH
+from utils.constants import BUMPER_LENGTH, BUMPER_WIDTH, ROBOT_HEIGHT
 from utils.units import meters, seconds
 
 
@@ -99,7 +99,7 @@ class Odometry(SubsystemBase):
         if self._field is None:
             return
         pose = self.get_pose()
-        inside, _ = self._field.resolve(pose, BUMPER_LENGTH, BUMPER_WIDTH)
+        inside, _ = self._field.resolve(pose, BUMPER_LENGTH, BUMPER_WIDTH, ROBOT_HEIGHT)
         if (
             inside.translation().distance(pose.translation())
             > self.FIELD_CLAMP_TOLERANCE

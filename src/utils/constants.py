@@ -15,3 +15,5 @@ MODULE_DISTANCE: meters = inches_to_meters(10.875)
 # TODO: Placeholder until the 2027 robot exists
 BUMPER_LENGTH: meters = inches_to_meters(34)  # front to back, outside the bumpers
 BUMPER_WIDTH: meters = inches_to_meters(34)  # side to side, outside the bumpers
+# Floor to the robot's highest point, mechanisms stowed (fits under a 2026 trench arm, 22.25 in up)
+ROBOT_HEIGHT: meters = inches_to_meters(21)

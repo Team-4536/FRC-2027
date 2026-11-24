@@ -170,19 +170,24 @@ class VisionSim(NetworkTablesMixin):
         return seen
 
     def _blocked(self, camera_pose: Pose3d, tag: Pose3d) -> bool:
-        """Whether a field obstacle is in the way (in 2D: obstacles have no height yet)."""
+        """Whether a field obstacle is in the way: the line of sight crosses its outline at a height it fills."""
         start = (camera_pose.x, camera_pose.y)
         # Stop just short of the tag so the obstacle it's mounted on doesn't count
         dx, dy = tag.x - camera_pose.x, tag.y - camera_pose.y
         length = hypot(dx, dy)
         if length < OCCLUSION_MIN_DISTANCE:
             return False
-        end = (tag.x - dx / length * 0.05, tag.y - dy / length * 0.05)
-        return any(
-            _segments_cross(start, end, a, b)
-            for obstacle in self._field.obstacles
-            for a, b in obstacle.edges()
-        )
+        shortened = (length - 0.05) / length
+        end = (camera_pose.x + dx * shortened, camera_pose.y + dy * shortened)
+        rise = (tag.z - camera_pose.z) * shortened
+        for obstacle in self._field.obstacles:
+            for a, b in obstacle.edges():
+                along = _crossing(start, end, a, b)
+                if along is not None and (
+                    obstacle.bottom <= camera_pose.z + along * rise <= obstacle.top
+                ):
+                    return True
+        return False
 
     def _estimate(
         self,
@@ -268,12 +273,14 @@ def _mirror_about_tag(pose: Pose2d, tag: Pose3d) -> Pose2d:
     return Pose2d(x, y, Rotation2d(atan2(ahead_y - y, ahead_x - x)))
 
 
-def _segments_cross(
+def _crossing(
     p1: tuple[float, float],
     p2: tuple[float, float],
     q1: tuple[float, float],
     q2: tuple[float, float],
-) -> bool:
+) -> float | None:
+    """Where segment p1→p2 crosses segment q1→q2, as a fraction of the way from p1, or None if they don't."""
+
     def side(
         a: tuple[float, float], b: tuple[float, float], c: tuple[float, float]
     ) -> float:
@@ -281,4 +288,6 @@ def _segments_cross(
 
     d1, d2 = side(q1, q2, p1), side(q1, q2, p2)
     d3, d4 = side(p1, p2, q1), side(p1, p2, q2)
-    return d1 * d2 < 0 and d3 * d4 < 0
+    if d1 * d2 < 0 and d3 * d4 < 0:
+        return d1 / (d1 - d2)
+    return None

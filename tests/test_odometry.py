@@ -1,6 +1,7 @@
 """Tests for odometry (telem/odometry.py): the field clamp and out-of-order vision."""
 
 import time
+from pathlib import Path
 
 from wpilib import Timer
 from wpimath import (
@@ -16,6 +17,8 @@ from telem.odometry import Odometry
 from utils.constants import BUMPER_LENGTH
 
 HALF = BUMPER_LENGTH / 2
+# Walls only: these tests drive at the blue wall where the default field has its tower
+PERIMETER = Path(__file__).parent.parent / "src/telem/fieldLayouts/perimeter2026.json"
 D = 0.276
 KINEMATICS = SwerveDrive4Kinematics(
     Translation2d(D, D),
@@ -35,7 +38,7 @@ def make_odometry(x: float) -> Odometry:
         swerve_kinematics=KINEMATICS,
         swerve_module_positions=wheels(0.0),  # type: ignore[arg-type]
         init_pose=Pose2d(x, 4.0, Rotation2d.from_degrees(180)),
-        field=FieldGeometry.load(),
+        field=FieldGeometry.load(PERIMETER),
     )
 
 

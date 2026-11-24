@@ -1,26 +1,36 @@
-"""Simple 2D field geometry: the walls and obstacles, and keeping a robot outside them.
+"""Simple field geometry: the walls, obstacles, and ramps, and keeping a robot outside the walls and obstacles.
 
 Shared by the robot code (odometry won't believe the robot is inside a wall) and the drivetrain sim (the
-simulated robot can't drive through one).
+simulated robot can't drive through one, and tilts going over a ramp).
 
 A field file (JSON, meters, WPILib field coordinates) has a convex `boundary` the robot must stay inside and
 convex `obstacles` it must stay out of. Obstacles are either `{"name", "polygon": [[x, y], ...]}` or
 `{"name", "rect": {"center": [x, y], "size": [length, width], "rotation_deg": 0}}`.
 
-The robot is its bumper rectangle. `resolve` pushes it out of anything it overlaps (translation only, using
-the separating axis theorem).
+Version 2 (`"version": 2`) adds heights. Files without a version are version 1, and newer versions are refused.
+- An obstacle's optional `"z": [bottom, top]` is the height range it fills; without it, it fills every height. A
+  robot only hits an obstacle its own height range overlaps, so it can drive under an overhead one (a trench).
+- `surfaces` raise the floor: each is `{"name", "polygon": [[x, y, z], ...]}`, a flat convex patch, tilted or
+  not (a ramp is one or more patches sharing a name). Where patches overlap the highest one counts; off every
+  patch the floor is at 0.
+
+The robot is its bumper rectangle, standing on the floor under its center. `resolve` pushes it out of anything
+it overlaps (translation only, using the separating axis theorem). `terrain` gives its height and tilt from the
+floor under its wheels.
 """
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
-from math import cos, hypot, radians, sin
+from math import asin, atan, cos, hypot, inf, radians, sin, sqrt
 from pathlib import Path
 
-from wpimath import Pose2d, Translation2d
+from wpimath import Pose2d, Pose3d, Rotation3d, Translation2d
 
 from utils.units import meters
 
 type Point = tuple[float, float]
+type Point3 = tuple[float, float, float]
 
 # Resolving one overlap can push into another (e.g. a corner between two walls), so repeat a few times
 MAX_RESOLVE_PASSES = 4
@@ -28,7 +38,12 @@ MIN_POLYGON_POINTS = 3
 # Overlaps this small are still resolved but not reported, so a robot sliding along a wall with a tiny
 # heading error doesn't flicker in and out of contact
 CONTACT_TOLERANCE: meters = 0.001
-DEFAULT_FIELD = Path(__file__).parent / "fieldLayouts" / "perimeter2026.json"
+# How far a surface's points may be from one plane
+FLATNESS_TOLERANCE: meters = 0.001
+# Rounding allowance for points on an edge and for degenerate fits
+EPSILON = 1e-9
+FIELD_FILE_VERSION = 2
+DEFAULT_FIELD = Path(__file__).parent / "fieldLayouts" / "rebuilt2026.json"
 
 
 def _dot(a: Point, b: Point) -> float:
@@ -41,13 +56,22 @@ def _cross(o: Point, a: Point, b: Point) -> float:
 
 @dataclass(frozen=True)
 class ConvexPolygon:
-    """A convex polygon with its points stored counterclockwise."""
+    """A convex polygon with its points stored counterclockwise. As an obstacle, it fills the heights from
+    `bottom` to `top`."""
 
     name: str
     points: tuple[Point, ...]
+    bottom: meters = 0.0
+    top: meters = inf
 
     @classmethod
-    def from_points(cls, name: str, points: list[Point]) -> ConvexPolygon:
+    def from_points(
+        cls,
+        name: str,
+        points: list[Point],
+        bottom: meters = 0.0,
+        top: meters = inf,
+    ) -> ConvexPolygon:
         if len(points) < MIN_POLYGON_POINTS:
             message = f"{name}: a polygon needs at least {MIN_POLYGON_POINTS} points"
             raise ValueError(message)
@@ -65,11 +89,17 @@ class ConvexPolygon:
         ):
             message = f"{name}: polygon is not convex; split it into convex pieces"
             raise ValueError(message)
-        return cls(name, tuple((float(x), float(y)) for x, y in points))
+        return cls(name, tuple((float(x), float(y)) for x, y in points), bottom, top)
 
     @classmethod
     def rectangle(
-        cls, name: str, center: Point, size: Point, rotation_rad: float = 0.0
+        cls,
+        name: str,
+        center: Point,
+        size: Point,
+        rotation_rad: float = 0.0,
+        bottom: meters = 0.0,
+        top: meters = inf,
     ) -> ConvexPolygon:
         hx, hy = size[0] / 2.0, size[1] / 2.0
         c, s = cos(rotation_rad), sin(rotation_rad)
@@ -80,7 +110,13 @@ class ConvexPolygon:
                 (center[0] + x * c - y * s, center[1] + x * s + y * c)
                 for x, y in corners
             ),
+            bottom,
+            top,
         )
+
+    def contains(self, point: Point) -> bool:
+        """Whether the point is inside or on the edge."""
+        return all(_cross(a, b, point) >= -EPSILON for a, b in self.edges())
 
     def edges(self) -> list[tuple[Point, Point]]:
         n = len(self.points)
@@ -144,21 +180,70 @@ def _push_inside(robot: ConvexPolygon, boundary: ConvexPolygon) -> Point | None:
 
 
 @dataclass(frozen=True)
+class Surface:
+    """A flat patch of raised floor: its outline, and the plane z = a + b·x + c·y it lies in."""
+
+    name: str
+    outline: ConvexPolygon
+    plane: tuple[float, float, float]
+
+    @classmethod
+    def from_points(cls, name: str, points: list[Point3]) -> Surface:
+        if len(points) < MIN_POLYGON_POINTS:
+            message = f"{name}: a surface needs at least {MIN_POLYGON_POINTS} points"
+            raise ValueError(message)
+        # Newell's method: the normal of the polygon's best-fit plane, through its centroid
+        n = len(points)
+        nx = ny = nz = 0.0
+        for i in range(n):
+            (x0, y0, z0), (x1, y1, z1) = points[i], points[(i + 1) % n]
+            nx += (y0 - y1) * (z0 + z1)
+            ny += (z0 - z1) * (x0 + x1)
+            nz += (x0 - x1) * (y0 + y1)
+        if abs(nz) < EPSILON * max(1.0, hypot(nx, ny)):
+            message = f"{name}: a surface can't be vertical"
+            raise ValueError(message)
+        cx, cy, cz = (sum(p[k] for p in points) / n for k in range(3))
+        plane = (cz + (nx * cx + ny * cy) / nz, -nx / nz, -ny / nz)
+        if any(
+            abs(plane[0] + plane[1] * x + plane[2] * y - z) > FLATNESS_TOLERANCE
+            for x, y, z in points
+        ):
+            message = f"{name}: a surface's points must lie in one plane; split it into flat pieces"
+            raise ValueError(message)
+        outline = ConvexPolygon.from_points(name, [(x, y) for x, y, _ in points])
+        return cls(name, outline, plane)
+
+    def height_at(self, point: Point) -> meters | None:
+        """The surface's height at the point, or None if the point isn't over it."""
+        if not self.outline.contains(point):
+            return None
+        a, b, c = self.plane
+        return a + b * point[0] + c * point[1]
+
+
+@dataclass(frozen=True)
 class FieldGeometry:
     name: str
     boundary: ConvexPolygon
     obstacles: tuple[ConvexPolygon, ...]
+    surfaces: tuple[Surface, ...] = ()
 
     @classmethod
     def load(cls, path: Path = DEFAULT_FIELD) -> FieldGeometry:
         data = json.loads(path.read_text())
+        version = data.get("version", 1)
+        if version > FIELD_FILE_VERSION:
+            message = f"{path.name}: field file version {version} is newer than this code reads ({FIELD_FILE_VERSION})"
+            raise ValueError(message)
         obstacles = []
         for entry in data.get("obstacles", []):
             name = entry["name"]
+            bottom, top = entry.get("z", (0.0, inf))
             if "polygon" in entry:
                 obstacles.append(
                     ConvexPolygon.from_points(
-                        name, [tuple(p) for p in entry["polygon"]]
+                        name, [tuple(p) for p in entry["polygon"]], bottom, top
                     )
                 )
             else:
@@ -169,17 +254,40 @@ class FieldGeometry:
                         tuple(rect["center"]),
                         tuple(rect["size"]),
                         radians(rect.get("rotation_deg", 0.0)),
+                        bottom,
+                        top,
                     )
                 )
+        surfaces = tuple(
+            Surface.from_points(entry["name"], [tuple(p) for p in entry["polygon"]])
+            for entry in data.get("surfaces", [])
+        )
         boundary = ConvexPolygon.from_points(
             "boundary", [tuple(p) for p in data["boundary"]]
         )
-        return cls(data.get("name", path.stem), boundary, tuple(obstacles))
+        return cls(data.get("name", path.stem), boundary, tuple(obstacles), surfaces)
+
+    def floor_height(self, point: Point) -> meters:
+        """Height of the floor at a field point: the highest surface over it, or 0."""
+        heights = [h for s in self.surfaces if (h := s.height_at(point)) is not None]
+        return max(heights, default=0.0)
+
+    def surfaces_under(self, points: Sequence[Point]) -> list[str]:
+        """Names of the surfaces under any of the points."""
+        return sorted(
+            {
+                s.name
+                for s in self.surfaces
+                for point in points
+                if s.outline.contains(point)
+            }
+        )
 
     def resolve(
-        self, pose: Pose2d, length: meters, width: meters
+        self, pose: Pose2d, length: meters, width: meters, height: meters = inf
     ) -> tuple[Pose2d, list[str]]:
-        """Move a robot with the given bumper size out of anything it overlaps.
+        """Move a robot with the given bumper size out of anything it overlaps. The robot fills the heights from
+        the floor under its center up to `height` above it; obstacles outside that range are passed under or over.
 
         :return: The corrected pose and the names of what the robot is touching.
         """
@@ -188,8 +296,13 @@ class FieldGeometry:
             robot = ConvexPolygon.rectangle(
                 "robot", (pose.x, pose.y), (length, width), pose.rotation().radians()
             )
+            ground = self.floor_height((pose.x, pose.y))
             pushes = [("boundary", _push_inside(robot, self.boundary))]
-            pushes += [(o.name, _push_out_of(robot, o)) for o in self.obstacles]
+            pushes += [
+                (o.name, _push_out_of(robot, o))
+                for o in self.obstacles
+                if o.bottom < ground + height and o.top > ground
+            ]
             hits = [(name, push) for name, push in pushes if push is not None]
             if not hits:
                 break
@@ -199,3 +312,39 @@ class FieldGeometry:
             if hypot(dx, dy) > CONTACT_TOLERANCE and name not in contacts:
                 contacts.append(name)
         return pose, contacts
+
+    def terrain(self, pose: Pose2d, wheels: Sequence[Point]) -> Pose3d:
+        """The robot's 3D pose standing on the floor: the plane that best fits the floor under its wheels
+        (robot coordinates) gives its height at the center, pitch (nose up is negative, as in WPILib), and roll
+        (left side up is positive). Only the wheels touch the floor: the frame can pass through a ridge between
+        them."""
+        heading = pose.rotation().radians()
+        c, s = cos(heading), sin(heading)
+        heights = [
+            self.floor_height((pose.x + u * c - v * s, pose.y + u * s + v * c))
+            for u, v in wheels
+        ]
+        # Least squares z = z0 + b·u + c·v about the wheels' mean position
+        n = len(wheels)
+        mu = sum(u for u, _ in wheels) / n
+        mv = sum(v for _, v in wheels) / n
+        mh = sum(heights) / n
+        suu = sum((u - mu) ** 2 for u, _ in wheels)
+        svv = sum((v - mv) ** 2 for _, v in wheels)
+        suv = sum((u - mu) * (v - mv) for u, v in wheels)
+        suh = sum(
+            (u - mu) * (h - mh) for (u, _), h in zip(wheels, heights, strict=True)
+        )
+        svh = sum(
+            (v - mv) * (h - mh) for (_, v), h in zip(wheels, heights, strict=True)
+        )
+        det = suu * svv - suv * suv
+        if abs(det) < EPSILON:  # fewer than three wheels off one line: no tilt to find
+            slope_u = slope_v = 0.0
+        else:
+            slope_u = (suh * svv - svh * suv) / det
+            slope_v = (svh * suu - suh * suv) / det
+        z = mh - slope_u * mu - slope_v * mv
+        pitch = -atan(slope_u)
+        roll = asin(slope_v / sqrt(1.0 + slope_u**2 + slope_v**2))
+        return Pose3d(pose.x, pose.y, z, Rotation3d(roll, pitch, heading))

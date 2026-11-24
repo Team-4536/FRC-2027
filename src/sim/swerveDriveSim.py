@@ -7,10 +7,12 @@ robot. Each loop this module:
 - Pushes the chassis (a rigid body with mass and rotational inertia) with each wheel's carpet friction, which
   grows with slip up to the coefficient of friction times the wheel's share of the weight. Wheels can slip,
   skid sideways, or stall.
-- Keeps the chassis on the field with `telem/fieldGeometry.py`: walls stop motion into them, so the wheels
-  stall or spin in place, as on a real robot.
+- Keeps the chassis on the field with `telem/fieldGeometry.py`: walls and field elements stop motion into them,
+  so the wheels stall or spin in place, as on a real robot. Overhead elements the robot fits under don't.
+- Tilts the chassis on ramps: its height, pitch, and roll come from the floor under the wheels. Driving is
+  otherwise unchanged (no gravity along the slope yet).
 - Writes the results back into the simulated SPARK encoders and currents, the CANcoders, and the NavX
-  (heading, turn rate, and acceleration, including the spike when the robot hits a wall).
+  (heading, pitch, roll, turn rate, and acceleration, including the spike when the robot hits a wall).
 
 The robot's true pose comes from the chassis motion, not the wheels, so wheel slip shows up as odometry error.
 It's published separately from the robot's own odometry so the two can be compared.
@@ -26,7 +28,9 @@ from wpimath import (
     DCMotor,
     Models,
     Pose2d,
+    Pose3d,
     Rotation2d,
+    Rotation3d,
     Translation2d,
 )
 
@@ -38,6 +42,7 @@ from utils.constants import (
     BUMPER_WIDTH,
     MODULE_DISTANCE,
     NEAR_ZERO,
+    ROBOT_HEIGHT,
     TAU,
 )
 from utils.units import (
@@ -164,7 +169,8 @@ class _Module:
 class SwerveDriveSim(NetworkTablesMixin):
     """Simulates the swerve drive's physics and owns the robot's true pose in simulation.
     - Publishes the true pose under `sim/` (`Field` and `true_pose`), next to the robot's own odometry field,
-      and `contacts`: the names of the field elements the robot is touching.
+      `robot_pose3d` (the true pose with height and tilt), `contacts`: the names of the field elements the robot
+      is touching, and `surfaces`: the names of the ramps under its wheels.
     - Publishes once, for viewers like SimBot: `field_geometry` (the field file, as JSON) and `robot_footprint`
       (the bumper outline's corners in robot coordinates).
     - Call `update` once per robot loop from `simulation_periodic`.
@@ -193,6 +199,8 @@ class SwerveDriveSim(NetworkTablesMixin):
         # A real NavX reads 0 at power-on whichever way the robot faces, so the gyro reports heading since boot
         self._boot_heading = self._heading
         self._contacts: list[str] = []
+        self._pose3d = Pose3d()
+        self._surfaces: list[str] = []
         self._wall_normal: tuple[float, float] | None = None
         self._acceleration = (0.0, 0.0)  # robot coordinates, m/s²
 
@@ -209,6 +217,7 @@ class SwerveDriveSim(NetworkTablesMixin):
             element_type=Translation2d,
         )
         self._collide()
+        self._update_terrain()
         self._write_sensors()
 
     def update(self, dt: seconds) -> None:
@@ -223,6 +232,7 @@ class SwerveDriveSim(NetworkTablesMixin):
             if step % steps_per_collision == 0 or step == steps:
                 contacts.update(self._collide())
         self._contacts = sorted(contacts)
+        self._update_terrain()
 
         # Acceleration over the loop, in robot coordinates (what the NavX feels, including wall impacts)
         ax = (self._vx - start_velocity[0]) / dt
@@ -291,7 +301,9 @@ class SwerveDriveSim(NetworkTablesMixin):
         """Push the chassis out of walls and obstacles, stop its motion into them, and note which way any wall
         it's touching faces."""
         before = Pose2d(self._x, self._y, Rotation2d(self._heading))
-        after, contacts = self._geometry.resolve(before, BUMPER_LENGTH, BUMPER_WIDTH)
+        after, contacts = self._geometry.resolve(
+            before, BUMPER_LENGTH, BUMPER_WIDTH, ROBOT_HEIGHT
+        )
         self._x, self._y = after.x, after.y
         self._wall_normal = self._push_direction(before, after)
         self._block_motion_into_wall()
@@ -300,10 +312,19 @@ class SwerveDriveSim(NetworkTablesMixin):
         # decides both what it's touching and which motion to block until the next check.
         margin = 2 * CONTACT_MARGIN
         probe, touching = self._geometry.resolve(
-            after, BUMPER_LENGTH + margin, BUMPER_WIDTH + margin
+            after, BUMPER_LENGTH + margin, BUMPER_WIDTH + margin, ROBOT_HEIGHT
         )
         self._wall_normal = self._push_direction(after, probe)
         return sorted(set(contacts) | set(touching))
+
+    def _update_terrain(self) -> None:
+        """Stand the chassis on the floor under its wheels."""
+        wheels = [(m.x, m.y) for m in self._modules]
+        self._pose3d = self._geometry.terrain(self.get_pose(), wheels)
+        c, s = cos(self._heading), sin(self._heading)
+        self._surfaces = self._geometry.surfaces_under(
+            [(self._x + u * c - v * s, self._y + u * s + v * c) for u, v in wheels]
+        )
 
     @staticmethod
     def _push_direction(before: Pose2d, after: Pose2d) -> tuple[float, float] | None:
@@ -324,6 +345,9 @@ class SwerveDriveSim(NetworkTablesMixin):
     def get_pose(self) -> Pose2d:
         return Pose2d(self._x, self._y, Rotation2d(self._heading))
 
+    def get_pose3d(self) -> Pose3d:
+        return self._pose3d
+
     def get_field_geometry(self) -> FieldGeometry:
         return self._geometry
 
@@ -337,6 +361,7 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._heading = pose.rotation().radians()
         self._vx = self._vy = self._omega = 0.0
         self._contacts = self._collide()
+        self._update_terrain()
         self._write_sensors()
 
     def _write_sensors(self) -> None:
@@ -345,10 +370,20 @@ class SwerveDriveSim(NetworkTablesMixin):
 
         # NavX3 headings are counterclockwise-positive, matching WPILib. `Yaw` wraps to ±180; `Angle` is continuous.
         # The NavX applies resetYaw() itself, so the sim always writes the heading since boot. Its rate and
-        # acceleration values are read back unchanged in radians/s and m/s².
+        # acceleration values are read back unchanged in radians/s and m/s². Pitch and roll (degrees) follow
+        # WPILib's Rotation3d (nose up is negative pitch, left side up is positive roll), and `Quaternion6`, which
+        # getRotation3d() reads, is the same orientation. TODO: Check the signs against a real NavX3
         heading_since_boot = self._heading - self._boot_heading
+        tilt = self._pose3d.rotation()
         self._navx.get_double("Yaw").set(Rotation2d(heading_since_boot).degrees())
         self._navx.get_double("Angle").set(heading_since_boot / TAU * 360.0)
+        self._navx.get_double("Pitch").set(tilt.y_degrees)
+        self._navx.get_double("Roll").set(tilt.x_degrees)
+        quaternion = Rotation3d(tilt.x, tilt.y, heading_since_boot).get_quaternion()
+        self._navx.get_double("Quaternion6 W").set(quaternion.w)
+        self._navx.get_double("Quaternion6 X").set(quaternion.x)
+        self._navx.get_double("Quaternion6 Y").set(quaternion.y)
+        self._navx.get_double("Quaternion6 Z").set(quaternion.z)
         self._navx.get_double("Angular Velocity Z").set(self._omega)
         self._navx.get_double("Acceleration X").set(self._acceleration[0])
         self._navx.get_double("Acceleration Y").set(self._acceleration[1])
@@ -358,7 +393,9 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._field.set_robot_pose(pose)
         self.log("Field", self._field)
         self.log("true_pose", pose)
+        self.log("robot_pose3d", self._pose3d)
         self.log("contacts", self._contacts, element_type=str)
+        self.log("surfaces", self._surfaces, element_type=str)
         self.log(
             "drive_currents", [m.current for m in self._modules], element_type=float
         )
