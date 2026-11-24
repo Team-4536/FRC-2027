@@ -6,6 +6,7 @@ write every 20 ms sample to a CSV for comparing runs.
 
     uv run python tools/wallTest.py                  # with simulated vision
     uv run python tools/wallTest.py --no-vision      # odometry alone
+    uv run python tools/wallTest.py --no-reorder     # let late vision frames erase newer ones
     uv run python tools/wallTest.py --csv run.csv
 
 Real time matters: the NavX reads its simulated values on its own clock, so fast-forwarded sim time makes the
@@ -28,6 +29,7 @@ import ntcore  # noqa: E402
 from wpilib.simulation import DriverStationSim, XboxControllerSim  # noqa: E402
 
 import robot as robot_module  # noqa: E402
+from telem.odometry import Odometry  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -82,7 +84,8 @@ class Sample:
         return abs((self.true_heading - self.odom_heading + 180) % 360 - 180)
 
 
-def run(use_vision: bool) -> list[Sample]:
+def run(use_vision: bool, reorder: bool) -> tuple[list[Sample], str]:
+    Odometry.REORDER_VISION = reorder
     bot = robot_module.Robot()
     inst = ntcore.NetworkTableInstance.get_default()
     inst.stop_server()  # keep NetworkTables local to this process
@@ -98,6 +101,8 @@ def run(use_vision: bool) -> list[Sample]:
     manager.odometry.reset_pose(drive_sim.get_pose())
 
     xbox = XboxControllerSim(0)
+    # The moves are written for blue: stick up drives away from the blue wall
+    DriverStationSim.set_alliance_station_id(hal.AllianceStationID.BLUE_1)
     DriverStationSim.set_ds_attached(True)
     DriverStationSim.set_robot_mode(hal.RobotMode.TELEOPERATED)
     DriverStationSim.set_enabled(True)
@@ -134,11 +139,21 @@ def run(use_vision: bool) -> list[Sample]:
     DriverStationSim.set_enabled(False)
     DriverStationSim.notify_new_data()
     time.sleep(0.2)
-    return samples
+    ordering = ""
+    if bot.vision_sim is not None:
+        ordering = (
+            f"vision frames that arrived after a newer one: {bot.vision_sim.get_out_of_order_count()}, "
+            f"put back in order by odometry: {manager.odometry._vision_reorders}"  # noqa: SLF001
+        )
+    return samples, ordering
 
 
-def report(samples: list[Sample], use_vision: bool) -> None:
-    print(f"\nWall test, vision {'on' if use_vision else 'off'}")
+def report(
+    samples: list[Sample], use_vision: bool, reorder: bool, ordering: str
+) -> None:
+    print(
+        f"\nWall test, vision {'on' if use_vision else 'off'}{'' if reorder else ', no reordering'}"
+    )
     print(
         f"{'move':26s} {'error at end':>12s} {'max error':>10s} {'heading err':>11s} {'vision est.':>11s}  touching"
     )
@@ -158,6 +173,8 @@ def report(samples: list[Sample], use_vision: bool) -> None:
     print(
         f"{'whole run':26s} {errors[-1]:10.2f} m {max(errors):8.2f} m   RMS {rms:.2f} m over {samples[-1].t:.0f} s"
     )
+    if ordering:
+        print(ordering)
 
 
 def main() -> None:
@@ -165,11 +182,21 @@ def main() -> None:
     parser.add_argument(
         "--no-vision", action="store_true", help="turn off simulated vision"
     )
+    parser.add_argument(
+        "--no-reorder",
+        action="store_true",
+        help="let late vision frames erase newer ones",
+    )
     parser.add_argument("--csv", type=Path, help="write every sample to this CSV file")
     args = parser.parse_args()
 
-    samples = run(use_vision=not args.no_vision)
-    report(samples, use_vision=not args.no_vision)
+    samples, ordering = run(use_vision=not args.no_vision, reorder=not args.no_reorder)
+    report(
+        samples,
+        use_vision=not args.no_vision,
+        reorder=not args.no_reorder,
+        ordering=ordering,
+    )
     if args.csv:
         with args.csv.open("w", newline="") as file:
             writer = csv.writer(file)

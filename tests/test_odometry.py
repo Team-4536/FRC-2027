@@ -1,4 +1,6 @@
-"""Tests for odometry's field clamp (telem/odometry.py)."""
+"""Tests for odometry (telem/odometry.py): the field clamp and out-of-order vision."""
+
+import time
 
 from wpilib import Timer
 from wpimath import (
@@ -71,3 +73,41 @@ def test_no_field_means_no_clamp() -> None:
     )
     odometry.update_pose_estimator(Rotation2d(), wheels(2.0))  # type: ignore[arg-type]
     assert odometry.get_pose().x < 0.0
+
+
+def vision_in_order(reorder: bool, newest_first: bool) -> Pose2d:
+    """A still robot at the origin gets two vision frames: one saying x = 1, then an older one saying y = 1."""
+    Odometry.REORDER_VISION = reorder
+    try:
+        odometry = Odometry(
+            can_id=31,
+            swerve_kinematics=KINEMATICS,
+            swerve_module_positions=wheels(0.0),  # type: ignore[arg-type]
+            init_pose=Pose2d(),
+        )
+        times = []
+        for _ in range(8):
+            odometry.update_pose_estimator(Rotation2d(), wheels(0.0))  # type: ignore[arg-type]
+            times.append(Timer.get_monotonic_timestamp())
+            time.sleep(0.005)
+        older = (Pose2d(0.0, 1.0, Rotation2d()), times[3], (0.05, 0.05, 1e6))
+        newer = (Pose2d(1.0, 0.0, Rotation2d()), times[6], (0.05, 0.05, 1e6))
+        for pose, timestamp, std_devs in (
+            (newer, older) if newest_first else (older, newer)
+        ):
+            odometry.add_vision_measurement(pose, timestamp, std_devs)
+        return odometry.get_pose()
+    finally:
+        Odometry.REORDER_VISION = True
+
+
+def test_late_vision_frame_without_reordering_erases_the_newer_one() -> None:
+    assert abs(vision_in_order(reorder=False, newest_first=True).x) < 0.01
+
+
+def test_late_vision_frame_with_reordering_matches_capture_order() -> None:
+    in_order = vision_in_order(reorder=True, newest_first=False)
+    late = vision_in_order(reorder=True, newest_first=True)
+    assert in_order.x > 0.5
+    assert abs(late.x - in_order.x) < 0.01
+    assert abs(late.y - in_order.y) < 0.01

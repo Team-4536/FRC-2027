@@ -14,7 +14,14 @@ from dataclasses import dataclass
 from math import acos, atan2, cos, degrees, hypot, radians, sin, tan
 
 from wpilib import Timer
-from wpimath import Pose2d, Pose3d, Rotation2d, Rotation3d, Translation3d
+from wpimath import (
+    Pose2d,
+    Pose3d,
+    Rotation2d,
+    Rotation3d,
+    TimeInterpolatablePose2dBuffer,
+    Translation3d,
+)
 
 from telem.fieldGeometry import FieldGeometry
 from telem.networkTablesMixin import NetworkTablesMixin
@@ -25,7 +32,9 @@ TAG_SIZE: meters = 0.1651  # 6.5 in, the black square
 MIN_TAG_PIXELS = 20.0  # smaller than this and the detector misses it
 MAX_VIEW_ANGLE = radians(70)  # seen more edge-on than this, a tag isn't detected
 FRAME_DROP_CHANCE = 0.02
-LATENCY_JITTER: seconds = 0.005
+# Cameras run on their own clocks, out of step with each other and the robot loop, and their latency varies
+# from frame to frame, so frames from two cameras can arrive out of capture order
+LATENCY_JITTER: seconds = 0.025
 OCCLUSION_MIN_DISTANCE: meters = 0.1  # closer than this, skip the line-of-sight check
 
 # Noise (one standard deviation) at 0 m, growing with distance squared. Placeholders until compared with real logs.
@@ -52,10 +61,10 @@ class _Camera:
 
 
 class VisionSim(NetworkTablesMixin):
-    """Feeds simulated camera estimates to `Vision`.
+    """Feeds simulated camera estimates to `Vision`, in the order they'd arrive (not always capture order).
     - Publishes under `sim/vision/`: the tag layout once (`tag_ids`, `tag_poses`), the camera setup once
       (`cameras`, JSON), and each loop the cameras' field poses (`camera_poses`) and what each camera sees
-      (`<camera>/visible_tags`).
+      (`<camera>/visible_tags`), plus `out_of_order`: how many estimates arrived after a newer one.
     """
 
     def __init__(
@@ -71,10 +80,17 @@ class VisionSim(NetworkTablesMixin):
         self._tags = load_tag_layout()
         self._random = random.Random(seed)  # noqa: S311 - simulation noise, seeded so runs repeat
         self._pending: list[tuple[seconds, VisionEstimate]] = []
+        self._true_poses = TimeInterpolatablePose2dBuffer(1.0)
+        self._newest_delivered: seconds = 0.0
+        self._out_of_order = 0
         self._cameras = []
-        for config in cameras:
+        start = Timer.get_monotonic_timestamp()
+        for index, config in enumerate(cameras):
             focal_px = config.width_px / 2 / tan(radians(config.horizontal_fov) / 2)
-            self._cameras.append(_Camera(config, TAG_SIZE * focal_px / MIN_TAG_PIXELS))
+            camera = _Camera(config, TAG_SIZE * focal_px / MIN_TAG_PIXELS)
+            # Spread the cameras' first frames across a frame period, so they aren't in step
+            camera.next_capture = start + index / len(cameras) / config.fps
+            self._cameras.append(camera)
 
         ids = sorted(self._tags)
         self.log("tag_ids", ids, element_type=int)
@@ -94,27 +110,34 @@ class VisionSim(NetworkTablesMixin):
 
     def update(self, true_pose: Pose2d) -> None:
         now = Timer.get_monotonic_timestamp()
-        robot = Pose3d(true_pose)
+        self._true_poses.add_sample(now, true_pose)
         for camera in self._cameras:
-            if now < camera.next_capture:
-                continue
-            camera.next_capture = max(camera.next_capture + 1 / camera.config.fps, now)
-            seen = self._visible_tags(camera, robot)
-            camera.visible = tuple(tag.id for tag in seen)
-            if seen and self._random.random() > FRAME_DROP_CHANCE:
-                estimate = self._estimate(camera.config, true_pose, seen, now)
-                latency = camera.config.latency + self._random.uniform(
-                    0, LATENCY_JITTER
-                )
-                self._pending.append((now + latency, estimate))
+            # Frames are captured between robot loops; use the robot's pose at each capture
+            while camera.next_capture <= now:
+                captured = camera.next_capture
+                camera.next_capture += 1 / camera.config.fps
+                pose = self._true_poses.sample(captured) or true_pose
+                seen = self._visible_tags(camera, Pose3d(pose))
+                camera.visible = tuple(tag.id for tag in seen)
+                if seen and self._random.random() > FRAME_DROP_CHANCE:
+                    estimate = self._estimate(camera.config, pose, seen, captured)
+                    latency = camera.config.latency + self._random.uniform(
+                        0, LATENCY_JITTER
+                    )
+                    self._pending.append((captured + latency, estimate))
 
-        ready = [estimate for due, estimate in self._pending if due <= now]
-        self._pending = [
-            (due, estimate) for due, estimate in self._pending if due > now
-        ]
-        for estimate in ready:
+        # Deliver in arrival order
+        self._pending.sort(key=lambda item: item[0])
+        while self._pending and self._pending[0][0] <= now:
+            _, estimate = self._pending.pop(0)
+            if estimate.timestamp < self._newest_delivered:
+                self._out_of_order += 1
+            self._newest_delivered = max(self._newest_delivered, estimate.timestamp)
             self._vision.add_estimate(estimate)
-        self._publish(robot)
+        self._publish(Pose3d(true_pose))
+
+    def get_out_of_order_count(self) -> int:
+        return self._out_of_order
 
     def _visible_tags(self, camera: _Camera, robot: Pose3d) -> list[_SeenTag]:
         config = camera.config
@@ -214,6 +237,7 @@ class VisionSim(NetworkTablesMixin):
             ],
             element_type=Pose2d,
         )
+        self.log("out_of_order", self._out_of_order)
         for camera in self._cameras:
             self.log(
                 f"{camera.config.name}/visible_tags",
