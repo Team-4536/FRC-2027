@@ -2,6 +2,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, fields
 from typing import NamedTuple
 
+import commands2
+
 from controls.autos import Autos
 from controls.inputs import Inputs
 from subsystemBase import SubsystemBase
@@ -34,6 +36,9 @@ class SubsystemManager:
         """
         swerve_drive = self.subsystems.swerve_drive
         swerve_drive.set_default_command(swerve_drive.run(self._drive_teleop))
+        self.inputs.heading_correction().on_true(
+            commands2.cmd.run_once(self._correct_heading).ignoring_disable(True)
+        )
 
     def get_subsystems(self) -> Iterable[SubsystemBase]:
         subsystems = list(self.subsystems)
@@ -58,5 +63,9 @@ class SubsystemManager:
 
     def _drive_teleop(self) -> None:
         self.subsystems.swerve_drive.drive(
-            self.inputs.calculate_drive(self.odometry.get_gyro_angle())
+            self.inputs.calculate_drive(self.odometry.get_pose().rotation())
         )
+
+    def _correct_heading(self) -> None:
+        """The driver says the robot is facing away from our driver station."""
+        self.odometry.reset_heading(self.inputs.driver_forward())
