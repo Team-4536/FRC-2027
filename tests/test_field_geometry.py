@@ -112,6 +112,9 @@ def test_tiny_overlap_is_resolved_but_not_reported() -> None:
     pose, contacts = resolve(square_field(), HALF - 0.0005, 2.0)
     assert isclose(pose.x, HALF)
     assert contacts == []
+    # Unless asked to report every push (the drivetrain sim's probe just beyond the bumpers)
+    _, contacts = square_field().resolve(Pose2d(HALF - 0.0005, 2.0, Rotation2d()), SIZE, SIZE, contact_tolerance=0.0)
+    assert contacts == ["boundary"]
 
 
 # Heights (field file version 2)

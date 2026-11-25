@@ -284,10 +284,16 @@ class FieldGeometry:
         )
 
     def resolve(
-        self, pose: Pose2d, length: meters, width: meters, height: meters = inf
+        self,
+        pose: Pose2d,
+        length: meters,
+        width: meters,
+        height: meters = inf,
+        contact_tolerance: meters = CONTACT_TOLERANCE,
     ) -> tuple[Pose2d, list[str]]:
         """Move a robot with the given bumper size out of anything it overlaps. The robot fills the heights from
         the floor under its center up to `height` above it; obstacles outside that range are passed under or over.
+        Pushes up to `contact_tolerance` are made but not reported.
 
         :return: The corrected pose and the names of what the robot is touching.
         """
@@ -309,7 +315,7 @@ class FieldGeometry:
             # Apply the deepest push first; others are rechecked on the next pass
             name, (dx, dy) = max(hits, key=lambda hit: hypot(*hit[1]))
             pose = Pose2d(pose.translation() + Translation2d(dx, dy), pose.rotation())
-            if hypot(dx, dy) > CONTACT_TOLERANCE and name not in contacts:
+            if hypot(dx, dy) > contact_tolerance and name not in contacts:
                 contacts.append(name)
         return pose, contacts
 

@@ -309,10 +309,15 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._block_motion_into_wall()
 
         # A robot resting against a wall isn't overlapping it, so look for walls just beyond the bumpers. That
-        # decides both what it's touching and which motion to block until the next check.
+        # decides both what it's touching and which motion to block until the next check. Any overlap counts: a
+        # robot blocked within the margin (it can rest up to the margin away) is touching.
         margin = 2 * CONTACT_MARGIN
         probe, touching = self._geometry.resolve(
-            after, BUMPER_LENGTH + margin, BUMPER_WIDTH + margin, ROBOT_HEIGHT
+            after,
+            BUMPER_LENGTH + margin,
+            BUMPER_WIDTH + margin,
+            ROBOT_HEIGHT,
+            contact_tolerance=0.0,
         )
         self._wall_normal = self._push_direction(after, probe)
         return sorted(set(contacts) | set(touching))
