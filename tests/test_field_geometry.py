@@ -2,13 +2,14 @@
 
 import json
 from pathlib import Path
-from math import asin, atan, isclose, pi, radians, sqrt
+from math import asin, atan, hypot, isclose, pi, radians, sqrt, tan
 
 import pytest
 from wpimath import Pose2d, Rotation2d, Translation3d
 
 from telem.fieldGeometry import DEFAULT_FIELD, ConvexPolygon, FieldGeometry, Point, Surface
 from utils.constants import ROBOT_HEIGHT
+from utils.units import meters
 
 SIZE = 0.8  # robot bumper length and width
 HALF = SIZE / 2
@@ -104,7 +105,7 @@ def test_load_field_file(tmp_path: Path) -> None:
 
 def test_default_field_loads() -> None:
     field = FieldGeometry.load(DEFAULT_FIELD)
-    assert field.boundary.project((1.0, 0.0)) == (0.0, 16.540)
+    assert field.boundary.project((1.0, 0.0)) == (0.0, 16.541)  # WPILib's 2026 field layout
 
 
 def test_tiny_overlap_is_resolved_but_not_reported() -> None:
@@ -204,32 +205,51 @@ def test_newer_version_is_refused(tmp_path: Path) -> None:
         FieldGeometry.load(path)
 
 
-# The 2026 field
+# The 2026 field, exported by Model Primer from FIRST's field model
 
 REBUILT = FieldGeometry.load(Path(__file__).parent.parent / "src/telem/fieldLayouts/rebuilt2026.json")
-CENTER = (8.270, 4.0345)
+CENTER = (16.541 / 2, 8.069 / 2)
+# How far twins' points may differ: they're measured on each alliance's own parts
+TWIN_TOLERANCE: meters = 0.003
 
 
-def test_rebuilt_is_symmetric_about_the_center_point() -> None:
-    def turned(points: tuple[Point, ...]) -> set[tuple[float, float]]:
-        return {(round(2 * CENTER[0] - x, 3), round(2 * CENTER[1] - y, 3)) for x, y in points}
+def test_rebuilt_alliances_are_twins() -> None:
+    """Red is blue turned 180° about the field's middle, except the trench arms: the field has each trench's hinged
+    arm on the same side (high y), so those are mirrored end for end, and a mirrored right is that alliance's left.
+    Pieces of one thing share a name, so twins are compared by name, all their pieces together."""
 
-    def rounded(points: tuple[Point, ...]) -> set[tuple[float, float]]:
-        return {(round(x, 3), round(y, 3)) for x, y in points}
+    def shapes(prefix: str) -> dict[str, list[ConvexPolygon]]:
+        named: dict[str, list[ConvexPolygon]] = {}
+        for obstacle in REBUILT.obstacles:
+            if obstacle.name.startswith(prefix):
+                named.setdefault(obstacle.name.removeprefix(prefix), []).append(obstacle)
+        return named
 
-    red = {o.name: o for o in REBUILT.obstacles if o.name.startswith("Red")}
-    blue = [o for o in REBUILT.obstacles if o.name.startswith("Blue")]
-    assert len(blue) == len(red) == len(REBUILT.obstacles) / 2
-    for obstacle in blue:
-        twin = red[obstacle.name.replace("Blue", "Red", 1)]
-        assert rounded(twin.points) == turned(obstacle.points)
-        assert (twin.bottom, twin.top) == (obstacle.bottom, obstacle.top)
+    def matches(a: list[Point], b: list[Point]) -> bool:
+        return len(a) == len(b) and all(
+            any(hypot(x - u, y - v) <= TWIN_TOLERANCE for u, v in b) for x, y in a
+        )
+
+    blue, red = shapes("Blue "), shapes("Red ")
+    assert sorted(blue) == sorted(red)
+    for name, pieces in blue.items():
+        if name.startswith("Trench arm"):
+            other = name.replace("right", "?").replace("left", "right").replace("?", "left")
+            moved = [[(2 * CENTER[0] - x, y) for x, y in o.points] for o in pieces]
+        else:
+            other = name
+            moved = [[(2 * CENTER[0] - x, 2 * CENTER[1] - y) for x, y in o.points] for o in pieces]
+        twins = red[other]
+        assert len(twins) == len(pieces), name
+        assert matches([p for piece in moved for p in piece], [p for t in twins for p in t.points]), name
+        assert sorted((o.bottom, o.top) for o in pieces) == sorted((o.bottom, o.top) for o in twins), name
     for surface in REBUILT.surfaces:
         if surface.name.startswith("Blue"):
             x, y = surface.outline.centroid()
             assert isclose(
                 REBUILT.floor_height((2 * CENTER[0] - x, 2 * CENTER[1] - y)),
                 REBUILT.floor_height((x, y)),
+                abs_tol=TWIN_TOLERANCE,
             )
 
 
@@ -245,8 +265,9 @@ def test_rebuilt_bump_tilts_the_robot() -> None:
     climbing = REBUILT.terrain(Pose2d(4.35, 2.5, Rotation2d()), WHEELS)
     assert climbing.rotation().y < -radians(10)  # the bump's slopes are about 15°
     assert REBUILT.surfaces_under([(4.35, 2.5)]) == ["Blue Bump, right"]
-    top = REBUILT.terrain(Pose2d(4.625, 2.5, Rotation2d()), WHEELS)
-    # Straddling the ridge, one wheel pair on each slope: level, at the wheels' height (the frame isn't checked
-    # against the ridge, so a robot can't get stuck on top)
-    assert isclose(top.rotation().y, 0.0, abs_tol=1e-9)
-    assert isclose(top.z, 0.165 - 0.3 * 0.150 / 0.564, abs_tol=1e-3)
+    top = REBUILT.terrain(Pose2d(4.626, 2.5, Rotation2d()), WHEELS)
+    # Straddling the ridge (0.167 m up, 15° slopes), one wheel pair on each slope: level within a few hundredths of
+    # a degree (the ridge is measured, not exactly here), at the wheels' height. The frame isn't checked against
+    # the ridge, so a robot can't get stuck on top.
+    assert isclose(top.rotation().y, 0.0, abs_tol=radians(0.1))
+    assert isclose(top.z, 0.167 - 0.3 * tan(radians(15)), abs_tol=2e-3)
