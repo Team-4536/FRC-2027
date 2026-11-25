@@ -3,12 +3,13 @@ from wpimath import (
     Rotation2d,
     SwerveDrive4Kinematics,
     SwerveModulePosition,
+    SwerveModuleVelocity,
     Translation2d,
 )
 
 from subsystemBase import SubsystemBase
 from subsystems.revMotor import RevMotorConfig, SparkBaseConfig
-from subsystems.swerveModule import SwerveModule
+from subsystems.swerveModule import SwerveModule, SwerveModules
 from utils import get_contributed_rotation, get_tangent_angle
 from utils.constants import NEAR_ZERO
 from utils.units import inches_to_meters, meters, meters_per_second, radians_per_second
@@ -64,7 +65,13 @@ class SwerveDrive(SubsystemBase):
     )
 
     _kinematics: SwerveDrive4Kinematics
-    _modules: tuple[SwerveModule, SwerveModule, SwerveModule, SwerveModule]
+    _modules: SwerveModules
+    _swerve_velocities: tuple[
+        SwerveModuleVelocity,
+        SwerveModuleVelocity,
+        SwerveModuleVelocity,
+        SwerveModuleVelocity,
+    ]
 
     def __init__(
         self,
@@ -85,7 +92,7 @@ class SwerveDrive(SubsystemBase):
     ) -> None:
         super().__init__()
 
-        self._modules = (
+        self._modules = SwerveModules(
             SwerveModule(
                 drive_motor_id=fl_drive_id,
                 azimuth_motor_id=fl_azimuth_id,
@@ -96,41 +103,55 @@ class SwerveDrive(SubsystemBase):
                 drive_motor_id=fr_drive_id,
                 azimuth_motor_id=fr_azimuth_id,
                 azimuth_encoder_id=fr_encoder_id,
-                position=Translation2d(module_dist, module_dist),
+                position=Translation2d(module_dist, -module_dist),
             ),
             SwerveModule(
                 drive_motor_id=bl_drive_id,
                 azimuth_motor_id=bl_azimuth_id,
                 azimuth_encoder_id=bl_encoder_id,
-                position=Translation2d(module_dist, module_dist),
+                position=Translation2d(-module_dist, module_dist),
             ),
             SwerveModule(
                 drive_motor_id=br_drive_id,
                 azimuth_motor_id=br_azimuth_id,
                 azimuth_encoder_id=br_encoder_id,
-                position=Translation2d(module_dist, module_dist),
+                position=Translation2d(-module_dist, -module_dist),
             ),
         )
 
         self._kinematics = SwerveDrive4Kinematics(*(m.distance for m in self._modules))
+        self._swerve_velocities = (
+            SwerveModuleVelocity(),
+            SwerveModuleVelocity(),
+            SwerveModuleVelocity(),
+            SwerveModuleVelocity(),
+        )
 
-        for module in self._modules:
-            module.configure_azimuth_motor(config=self.AZIMUTH_CONFIG)
-            module.configure_drive_motor(config=self.DRIVE_CONFIG)
+        self._modules.configure_drive_motors(config=self.DRIVE_CONFIG)
+        self._modules.configure_azimuth_motors(config=self.AZIMUTH_CONFIG)
 
     def drive(self, chassis_velocities: ChassisVelocities) -> None:
         module_velocities = self._kinematics.to_swerve_module_velocities(
             chassis_velocities
         )
 
-        swerve_velocities = SwerveDrive4Kinematics.desaturate_wheel_velocities(
+        self._swerve_velocities = SwerveDrive4Kinematics.desaturate_wheel_velocities(
             module_velocities, chassis_velocities, *((self.MAX_MODULE_VELOCITY,) * 3)
         )
 
-        for module, state in zip(self._modules, swerve_velocities, strict=False):
-            state.optimize(module.module_position.angle)
-            module.set_drive(state.velocity)
-            module.set_azimuth(state.angle)
+        for module, state in zip(self._modules, self._swerve_velocities, strict=False):
+            optimized_state = state.optimize(module.module_position.angle)
+            scaled_state = optimized_state.cosine_scale(module.azimuth_rotation)
+
+            module.set_drive(scaled_state.velocity)
+            module.set_azimuth(scaled_state.angle)
+
+    def publish(self) -> None:
+        self.log("swerve_desired_velocities", self._swerve_velocities)
+        self.log(
+            "swerve_current_velocities",
+            (module.drive_velocity for module in self._modules),
+        )
 
     def get_drive_velocities(self, module: SwerveModule) -> Translation2d:
         speed = module.drive_velocity

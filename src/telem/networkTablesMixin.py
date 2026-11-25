@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import (
     Any,
     ClassVar,
@@ -67,7 +67,12 @@ class NetworkTablesMixin:
         is_tunable: bool = False,
     ) -> None:
         if not is_tunable:
-            self._table.log(name, value)
+            if isinstance(value, Collection) and len(value) > 1:
+                self._table.log(
+                    name, value, element_type=type(cast(Sequence[Any], value)[0])
+                )
+            else:
+                self._table.log(name, value)
         else:
             tunable = Tunable(value)
             publish(name, tunable)

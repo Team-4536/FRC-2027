@@ -1,3 +1,5 @@
+from typing import NamedTuple
+
 from phoenix6 import CANBus
 from phoenix6.hardware import CANcoder
 from wpimath import Rotation2d, SwerveModulePosition, Translation2d
@@ -16,7 +18,7 @@ class SwerveModule:
     _azimuth_motor: RevMotor
     _absolute_encoder: CANcoder
 
-    _translation: Translation2d
+    translation: Translation2d
 
     def __init__(
         self,
@@ -97,3 +99,49 @@ class SwerveModule:
         abs_rot = self.absolute_azimuth_rotation.radians() / TAU
         motor_rot = abs_rot * self.AZIMUTH_GEARING
         self._azimuth_motor.set_encoder(motor_rot)
+
+
+class SwerveModules(NamedTuple):
+    front_left: SwerveModule
+    front_right: SwerveModule
+    back_left: SwerveModule
+    back_right: SwerveModule
+
+    def stop_modules(self) -> None:
+        for m in self:
+            m.stop_module()
+
+    def configure_azimuth_motors(self, *, config: SparkBaseConfig) -> None:
+        for m in self:
+            m.configure_azimuth_motor(config=config)
+
+    def configure_drive_motors(self, *, config: SparkBaseConfig) -> None:
+        for m in self:
+            m.configure_drive_motor(config=config)
+
+    @property
+    def positions(
+        self,
+    ) -> tuple[Translation2d, Translation2d, Translation2d, Translation2d]:
+        return (
+            self.front_left.translation,
+            self.front_right.translation,
+            self.back_left.translation,
+            self.back_right.translation,
+        )
+
+    @property
+    def module_positions(
+        self,
+    ) -> tuple[
+        SwerveModulePosition,
+        SwerveModulePosition,
+        SwerveModulePosition,
+        SwerveModulePosition,
+    ]:
+        return (
+            self.front_left.module_position,
+            self.front_left.module_position,
+            self.back_left.module_position,
+            self.back_right.module_position,
+        )

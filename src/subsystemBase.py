@@ -24,6 +24,12 @@ class SubsystemBase(NetworkTablesMixin, CommandsV2Subsystem):
     def disabled(self) -> None:
         pass
 
+    def periodic(self) -> None:
+        self.publish()
+
+    def publish(self) -> None:
+        pass
+
     def __warn(self, method: Callable[..., Any]) -> None:
         raise SubsystemMethodError(
             method_name=getattr(method, "__name__", str(method)),
