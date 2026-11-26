@@ -8,7 +8,8 @@ robot. Each loop this module:
   grows with slip up to the coefficient of friction times the wheel's share of the weight. Wheels can slip,
   skid sideways, or stall.
 - Keeps the chassis on the field with `telem/fieldGeometry.py`: walls and field elements stop motion into them,
-  so the wheels stall or spin in place, as on a real robot. Overhead elements the robot fits under don't.
+  so the wheels stall or spin in place, as on a real robot. Overhead elements the robot fits under don't. The
+  robot is its bumpers and, reaching out past them when deployed, its intake (`sim/robotShape.py`).
 - Tilts the chassis on ramps: its height, pitch, and roll come from the floor under the wheels. Driving is
   otherwise unchanged (no gravity along the slope yet).
 - Writes the results back into the simulated SPARK encoders and currents, the CANcoders, and the NavX
@@ -18,9 +19,11 @@ The robot's true pose comes from the chassis motion, not the wheels, so wheel sl
 It's published separately from the robot's own odometry so the two can be compared.
 """
 
+import json
 from math import cos, hypot, sin
 from pathlib import Path
 
+from ntcore import NetworkTableInstance
 from rev import SparkMaxSim
 from wpilib import Field2d
 from wpilib.simulation import DCMotorSim, RoboRioSim, SimDeviceSim
@@ -34,15 +37,15 @@ from wpimath import (
     Translation2d,
 )
 
+from sim import robotShape
 from subsystems.swerveDrive import SwerveDrive, SwerveModule
-from telem.fieldGeometry import DEFAULT_FIELD, FieldGeometry
+from telem.fieldGeometry import DEFAULT_FIELD, FieldGeometry, RobotPart
 from telem.networkTablesMixin import NetworkTablesMixin
 from utils.constants import (
     BUMPER_LENGTH,
     BUMPER_WIDTH,
     MODULE_DISTANCE,
     NEAR_ZERO,
-    ROBOT_HEIGHT,
     TAU,
 )
 from utils.units import (
@@ -50,6 +53,7 @@ from utils.units import (
     kilograms,
     meters,
     meters_per_second,
+    radians,
     radians_per_second,
     revolutions_per_minute,
     seconds,
@@ -172,7 +176,11 @@ class SwerveDriveSim(NetworkTablesMixin):
       `robot_pose3d` (the true pose with height and tilt), `contacts`: the names of the field elements the robot
       is touching, and `surfaces`: the names of the ramps under its wheels.
     - Publishes once, for viewers like SimBot: `field_geometry` (the field file, as JSON) and `robot_footprint`
-      (the bumper outline's corners in robot coordinates).
+      (the bumper outline's corners in robot coordinates). `robot_colliders` (JSON: `{"version": 1, "parts":
+      [...]}`, each part a field file obstacle in robot coordinates) is the shape it collides with, published again
+      when the intake moves.
+    - `intake_angle` (radians, Model Primer's "Intake": 0 deployed, the default, -π/2 stowed) is the intake's angle
+      for collisions. Until there's an intake subsystem to call `set_intake_angle`, a viewer (SimBot) can set it.
     - Call `update` once per robot loop from `simulation_periodic`.
     """
 
@@ -203,6 +211,16 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._surfaces: list[str] = []
         self._wall_normal: tuple[float, float] | None = None
         self._acceleration = (0.0, 0.0)  # robot coordinates, m/s²
+        # Next to what this logs: telemetry tables are published under /Telemetry in NetworkTables
+        table = NetworkTableInstance.get_default().get_table(
+            "/Telemetry/" + self._table.get_path().strip("/")
+        )
+        self._intake_entry = table.get_double_topic("intake_angle").get_entry(
+            robotShape.INTAKE_DEPLOYED
+        )
+        self._intake_entry.set(robotShape.INTAKE_DEPLOYED)
+        self._parts = robotShape.robot_parts(robotShape.INTAKE_DEPLOYED)
+        self._published_parts: list[RobotPart] = []
 
         self.log("field_geometry", field_file.read_text(), type_string="json")
         half_length, half_width = BUMPER_LENGTH / 2.0, BUMPER_WIDTH / 2.0
@@ -216,11 +234,18 @@ class SwerveDriveSim(NetworkTablesMixin):
             ],
             element_type=Translation2d,
         )
+        self._publish_colliders()
         self._collide()
         self._update_terrain()
         self._write_sensors()
 
+    def set_intake_angle(self, angle: radians) -> None:
+        """The intake's angle (0 deployed, -π/2 stowed), for an intake subsystem's sim to call each loop."""
+        self._intake_entry.set(angle)
+
     def update(self, dt: seconds) -> None:
+        self._parts = robotShape.robot_parts(self._intake_entry.get())
+        self._publish_colliders()
         vbus = RoboRioSim.get_vin_voltage()
         start_velocity = (self._vx, self._vy)
         steps = max(1, round(dt / SUBSTEP))
@@ -301,9 +326,7 @@ class SwerveDriveSim(NetworkTablesMixin):
         """Push the chassis out of walls and obstacles, stop its motion into them, and note which way any wall
         it's touching faces."""
         before = Pose2d(self._x, self._y, Rotation2d(self._heading))
-        after, contacts = self._geometry.resolve(
-            before, BUMPER_LENGTH, BUMPER_WIDTH, ROBOT_HEIGHT
-        )
+        after, contacts = self._geometry.resolve_parts(before, self._parts)
         self._x, self._y = after.x, after.y
         self._wall_normal = self._push_direction(before, after)
         self._block_motion_into_wall()
@@ -312,11 +335,9 @@ class SwerveDriveSim(NetworkTablesMixin):
         # decides both what it's touching and which motion to block until the next check. Any overlap counts: a
         # robot blocked within the margin (it can rest up to the margin away) is touching.
         margin = 2 * CONTACT_MARGIN
-        probe, touching = self._geometry.resolve(
+        probe, touching = self._geometry.resolve_parts(
             after,
-            BUMPER_LENGTH + margin,
-            BUMPER_WIDTH + margin,
-            ROBOT_HEIGHT,
+            [part.grown(margin) for part in self._parts],
             contact_tolerance=0.0,
         )
         self._wall_normal = self._push_direction(after, probe)
@@ -347,8 +368,18 @@ class SwerveDriveSim(NetworkTablesMixin):
             self._vx -= into * nx
             self._vy -= into * ny
 
+    def _publish_colliders(self) -> None:
+        if self._parts == self._published_parts:
+            return
+        self._published_parts = self._parts
+        colliders = {"version": 1, "parts": [part.to_json() for part in self._parts]}
+        self.log("robot_colliders", json.dumps(colliders), type_string="json")
+
     def get_pose(self) -> Pose2d:
         return Pose2d(self._x, self._y, Rotation2d(self._heading))
+
+    def get_robot_parts(self) -> list[RobotPart]:
+        return self._parts
 
     def get_pose3d(self) -> Pose3d:
         return self._pose3d

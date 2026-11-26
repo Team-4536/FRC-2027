@@ -14,9 +14,10 @@ Version 2 (`"version": 2`) adds heights. Files without a version are version 1, 
   not (a ramp is one or more patches sharing a name). Where patches overlap the highest one counts; off every
   patch the floor is at 0.
 
-The robot is its bumper rectangle, standing on the floor under its center. `resolve` pushes it out of anything
-it overlaps (translation only, using the separating axis theorem). `terrain` gives its height and tilt from the
-floor under its wheels.
+The robot is its bumper rectangle, standing on the floor under its center, or (`resolve_parts`) several rectangles
+in robot coordinates, each with its own height range: the bumpers and an intake reaching out past them. `resolve`
+pushes it out of anything it overlaps (translation only, using the separating axis theorem). `terrain` gives its
+height and tilt from the floor under its wheels.
 """
 
 import json
@@ -180,6 +181,52 @@ def _push_inside(robot: ConvexPolygon, boundary: ConvexPolygon) -> Point | None:
 
 
 @dataclass(frozen=True)
+class RobotPart:
+    """A rectangle of the robot in robot coordinates (x forward, y left) that collides with the field, filling the
+    heights from `bottom` to `top` above the floor under the robot's center."""
+
+    name: str
+    center: Point
+    size: Point
+    bottom: meters = 0.0
+    top: meters = inf
+
+    def placed(self, pose: Pose2d) -> ConvexPolygon:
+        """The part on the field at the robot's pose."""
+        heading = pose.rotation().radians()
+        c, s = cos(heading), sin(heading)
+        x, y = self.center
+        return ConvexPolygon.rectangle(
+            self.name,
+            (pose.x + x * c - y * s, pose.y + x * s + y * c),
+            self.size,
+            heading,
+        )
+
+    def grown(self, grow: meters) -> RobotPart:
+        """The part `grow` longer and wider, about the same center."""
+        return RobotPart(
+            self.name,
+            self.center,
+            (self.size[0] + grow, self.size[1] + grow),
+            self.bottom,
+            self.top,
+        )
+
+    def to_json(self) -> dict[str, object]:
+        """The part as a field file obstacle: `polygon` in robot coordinates, and `z`, its height range, unless it
+        fills every height."""
+        corners = ConvexPolygon.rectangle(self.name, self.center, self.size).points
+        entry: dict[str, object] = {
+            "name": self.name,
+            "polygon": [[round(x, 4), round(y, 4)] for x, y in corners],
+        }
+        if self.bottom != 0.0 or self.top != inf:
+            entry["z"] = [round(self.bottom, 4), round(self.top, 4)]
+        return entry
+
+
+@dataclass(frozen=True)
 class Surface:
     """A flat patch of raised floor: its outline, and the plane z = a + b·x + c·y it lies in."""
 
@@ -297,18 +344,35 @@ class FieldGeometry:
 
         :return: The corrected pose and the names of what the robot is touching.
         """
+        return self.resolve_parts(
+            pose,
+            [RobotPart("robot", (0.0, 0.0), (length, width), 0.0, height)],
+            contact_tolerance,
+        )
+
+    def resolve_parts(
+        self,
+        pose: Pose2d,
+        parts: Sequence[RobotPart],
+        contact_tolerance: meters = CONTACT_TOLERANCE,
+    ) -> tuple[Pose2d, list[str]]:
+        """`resolve` for a robot made of several parts: each stays inside the boundary and out of the obstacles its
+        height range overlaps. The whole robot moves (it isn't turned), by the deepest push first.
+
+        :return: The corrected pose and the names of what the robot is touching.
+        """
         contacts: list[str] = []
         for _ in range(MAX_RESOLVE_PASSES):
-            robot = ConvexPolygon.rectangle(
-                "robot", (pose.x, pose.y), (length, width), pose.rotation().radians()
-            )
             ground = self.floor_height((pose.x, pose.y))
-            pushes = [("boundary", _push_inside(robot, self.boundary))]
-            pushes += [
-                (o.name, _push_out_of(robot, o))
-                for o in self.obstacles
-                if o.bottom < ground + height and o.top > ground
-            ]
+            pushes: list[tuple[str, Point | None]] = []
+            for part in parts:
+                robot = part.placed(pose)
+                pushes.append(("boundary", _push_inside(robot, self.boundary)))
+                pushes += [
+                    (o.name, _push_out_of(robot, o))
+                    for o in self.obstacles
+                    if o.bottom < ground + part.top and o.top > ground + part.bottom
+                ]
             hits = [(name, push) for name, push in pushes if push is not None]
             if not hits:
                 break
