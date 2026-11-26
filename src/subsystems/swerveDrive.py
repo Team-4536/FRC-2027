@@ -234,6 +234,11 @@ class SwerveDrive(SubsystemBase):
             [m.get_velocity() for m in self._modules],
             element_type=SwerveModuleVelocity,
         )
+        self.log(
+            "measured_positions",
+            list(self.get_module_positions()),
+            element_type=SwerveModulePosition,
+        )
 
     def disabled(self) -> None:
         for module in self._modules:
