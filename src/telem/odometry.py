@@ -1,5 +1,6 @@
 from bisect import insort
 
+from ntcore import NetworkTableInstance
 from wpilib import Field2d, Timer
 from wpimath import (
     Pose2d,
@@ -23,6 +24,9 @@ class Odometry(SubsystemBase):
       otherwise carry the estimate through it. Publishes how often that happened (`field_clamps`).
     - Vision measurements may arrive out of capture order (see `REORDER_VISION`). Publishes how often a late one
       was put back in order (`vision_reorders`).
+    - `on_blocks` (a boolean anyone can set: a dashboard, SimBot): the robot is up on blocks, its wheels off the
+      floor. Odometry then holds the robot where it is instead of following the wheels, so testing the drive on
+      blocks doesn't carry the estimate off across the field. The simulation lifts its wheels off the carpet too.
     """
 
     # The clamp is applied like a very trusted position measurement (x and y in meters; the heading is left alone)
@@ -76,6 +80,13 @@ class Odometry(SubsystemBase):
         self._odom_field = Field2d()
         self._publish_field()
 
+        # Next to what this logs: telemetry tables are published under /Telemetry in NetworkTables
+        table = NetworkTableInstance.get_default().get_table(
+            "/Telemetry/" + self._table.get_path().strip("/")
+        )
+        self._on_blocks_entry = table.get_boolean_topic("on_blocks").get_entry(False)
+        self._on_blocks_entry.set(False)
+
     def update_pose_estimator(
         self,
         gyro_angle: Rotation2d,
@@ -86,9 +97,15 @@ class Odometry(SubsystemBase):
             SwerveModulePosition,
         ],
     ) -> None:
-        self._pose_estimator.update(
-            gyro_angle=gyro_angle, wheel_positions=wheel_positions
-        )
+        if self.is_on_blocks():
+            # Hold the pose: take the wheels' and gyro's readings as the new starting point without moving
+            self._pose_estimator.reset_position(
+                gyro_angle, wheel_positions, self.get_pose()
+            )
+        else:
+            self._pose_estimator.update(
+                gyro_angle=gyro_angle, wheel_positions=wheel_positions
+            )
         self._keep_inside_field()
         self._odom_field.set_robot_pose(self.get_pose())
         self._publish_field()
@@ -147,6 +164,10 @@ class Odometry(SubsystemBase):
 
     def get_gyro_angle(self) -> Rotation2d:
         return self._gyro.getRotation2d()
+
+    def is_on_blocks(self) -> bool:
+        """Whether the robot is up on blocks (`on_blocks`), so odometry holds its pose."""
+        return self._on_blocks_entry.get()
 
     def get_pose(self) -> Pose2d:
         return self._pose_estimator.get_estimated_position()

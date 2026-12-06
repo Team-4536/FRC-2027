@@ -17,6 +17,9 @@ robot. Each loop this module:
 
 The robot's true pose comes from the chassis motion, not the wheels, so wheel slip shows up as odometry error.
 It's published separately from the robot's own odometry so the two can be compared.
+
+On blocks (odometry's `on_blocks`), the wheels are off the carpet: each spins on its motor's torque against its own
+inertia and steers as usual, while the chassis stays where it is and touches nothing.
 """
 
 import json
@@ -181,7 +184,7 @@ class SwerveDriveSim(NetworkTablesMixin):
       when the intake moves.
     - `intake_angle` (radians, Model Primer's "Intake": 0 deployed, the default, -π/2 stowed) is the intake's angle
       for collisions. Until there's an intake subsystem to call `set_intake_angle`, a viewer (SimBot) can set it.
-    - Call `update` once per robot loop from `simulation_periodic`.
+    - Call `update` once per robot loop from `simulation_periodic`, with `on_blocks` from odometry.
     """
 
     def __init__(
@@ -243,16 +246,23 @@ class SwerveDriveSim(NetworkTablesMixin):
         """The intake's angle (0 deployed, -π/2 stowed), for an intake subsystem's sim to call each loop."""
         self._intake_entry.set(angle)
 
-    def update(self, dt: seconds) -> None:
+    def update(self, dt: seconds, on_blocks: bool = False) -> None:
         self._parts = robotShape.robot_parts(self._intake_entry.get())
         self._publish_colliders()
         vbus = RoboRioSim.get_vin_voltage()
+        if on_blocks:
+            # Lifted: whatever it was doing, the chassis stops where it is
+            self._vx = self._vy = self._omega = 0.0
+            self._wall_normal = None
         start_velocity = (self._vx, self._vy)
         steps = max(1, round(dt / SUBSTEP))
         step_dt = dt / steps
         steps_per_collision = max(1, round(COLLISION_STEP / step_dt))
         contacts: set[str] = set()
         for step in range(1, steps + 1):
+            if on_blocks:
+                self._step_wheels_in_air(step_dt)
+                continue
             self._step_physics(step_dt)
             if step % steps_per_collision == 0 or step == steps:
                 contacts.update(self._collide())
@@ -321,6 +331,12 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._x += self._vx * dt
         self._y += self._vy * dt
         self._heading += self._omega * dt
+
+    def _step_wheels_in_air(self, dt: seconds) -> None:
+        """On blocks: the wheels spin and steer with nothing pushing back but their own inertia."""
+        for module in self._modules:
+            module.azimuth.step(dt)
+            module.wheel_speed += module.drive_torque() / WHEEL_MOI * dt
 
     def _collide(self) -> list[str]:
         """Push the chassis out of walls and obstacles, stop its motion into them, and note which way any wall

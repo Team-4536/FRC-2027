@@ -3,6 +3,7 @@
 import time
 from pathlib import Path
 
+from ntcore import NetworkTableInstance
 from wpilib import Timer
 from wpimath import (
     Pose2d,
@@ -114,3 +115,24 @@ def test_late_vision_frame_with_reordering_matches_capture_order() -> None:
     assert in_order.x > 0.5
     assert abs(late.x - in_order.x) < 0.01
     assert abs(late.y - in_order.y) < 0.01
+
+
+def test_on_blocks_holds_the_pose_and_drives_on_from_there() -> None:
+    # Up on blocks (set over NetworkTables, as a dashboard would), the wheels turn 2 m but the robot stays put;
+    # back on the floor, the next wheel travel moves it from where it was held, with no jump.
+    odometry = make_odometry(5.0)
+    on_blocks = (
+        NetworkTableInstance.get_default()
+        .get_boolean_topic("/Telemetry/telemetry/Odometry/on_blocks")
+        .publish()
+    )
+    on_blocks.set(True)
+    for step in range(1, 21):
+        odometry.update_pose_estimator(Rotation2d(), wheels(0.1 * step))  # type: ignore[arg-type]
+    assert odometry.is_on_blocks()
+    assert abs(odometry.get_pose().x - 5.0) < 0.001
+    on_blocks.set(False)
+    odometry.update_pose_estimator(Rotation2d(), wheels(2.5))  # type: ignore[arg-type]
+    assert not odometry.is_on_blocks()
+    assert abs(odometry.get_pose().x - 4.5) < 0.001  # 0.5 m more, facing -x
+    on_blocks.close()

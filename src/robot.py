@@ -93,6 +93,9 @@ class Robot(NetworkTablesMixin, TimedCommandRobot):
 
     def simulation_periodic(self) -> None:
         if self.swerve_drive_sim is not None:
-            self.swerve_drive_sim.update(self.get_period())
+            self.swerve_drive_sim.update(
+                self.get_period(),
+                on_blocks=self.subsystem_manager.odometry.is_on_blocks(),
+            )
         if self.swerve_drive_sim is not None and self.vision_sim is not None:
             self.vision_sim.update(self.swerve_drive_sim.get_pose())
