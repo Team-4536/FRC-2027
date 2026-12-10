@@ -9,6 +9,8 @@ from telem.networkTablesMixin import NetworkTablesMixin
 from telem.odometry import Odometry
 from utils.units import seconds
 
+class tuff(*tuffArgs):
+    tuffArgs.
 
 class Robot(NetworkTablesMixin, TimedCommandRobot):
     """An override of the TimedCommandRobot class to run the CommandScheduler and owns every part of the robot. Runs every 20ms, ideally."""
@@ -19,7 +21,9 @@ class Robot(NetworkTablesMixin, TimedCommandRobot):
     def __init__(
         self, period: seconds = TimedCommandRobot.DEFAULT_PERIOD / 1000
     ) -> None:
-        super().__init__(period=period)
+        #super().__init__(period=period) # super is the parent class
+
+        super(TimedCommandRobot).__init__(period=period) # super(TimedCommandRobot) uses the object of the parent class
 
         self.autonomous_command = None
 
