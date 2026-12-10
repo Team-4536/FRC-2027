@@ -52,6 +52,8 @@ class SwerveModule:
     )
 
     DRIVE_CURRENT_LIMIT: amperes = 40
+    # Below this a module is stopped: it drives at zero and doesn't steer
+    STOPPED_VELOCITY: meters_per_second = 0.01
 
     # TODO: Tune on the real robot. kV is the NEO's 1/473 volts per RPM; the acceleration limit roughly matches carpet traction
     DRIVE_CONFIG: RevMotorConfig = (
@@ -138,6 +140,12 @@ class SwerveModule:
         :return: The velocity actually commanded, after optimizing and cosine scaling.
         """
         current_angle = self.get_angle()
+        # Asked for no speed, hold the current angle: steering toward a stopped module's last heading chattered
+        # when the wheel sat 90° from it, as optimize() picked the heading and its opposite in turn each loop.
+        if abs(desired.velocity) < self.STOPPED_VELOCITY:
+            self._drive_motor.set_velocity(0.0)
+            return SwerveModuleVelocity(0.0, current_angle)
+
         # In robotpy 2027 these return a new SwerveModuleVelocity (in 2026 they modified it in place)
         desired = desired.optimize(current_angle).cosine_scale(current_angle)
 
