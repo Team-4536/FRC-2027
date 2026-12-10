@@ -18,6 +18,7 @@ from utils.units import (
     inches_to_meters,
     meters,
     meters_per_second,
+    radians,
     rotations,
     seconds,
 )
@@ -54,6 +55,8 @@ class SwerveModule:
     DRIVE_CURRENT_LIMIT: amperes = 40
     # Below this a module is stopped: it drives at zero and doesn't steer
     STOPPED_VELOCITY: meters_per_second = 0.01
+    # How much nearer the other way must be before a module switches between driving forward and in reverse
+    FLIP_HYSTERESIS: radians = PI / 9  # 20°
 
     # TODO: Tune on the real robot. kV is the NEO's 1/473 volts per RPM; the acceleration limit roughly matches carpet traction
     DRIVE_CONFIG: RevMotorConfig = (
@@ -90,6 +93,8 @@ class SwerveModule:
         self._azimuth_motor = RevMotor(device_id=azimuth_motor_id)
         self._absolute_encoder = CANcoder(absolute_encoder_id)
         self._location = location
+        # Whether it's driving in reverse, steered to the opposite of the heading it was asked for
+        self._reversed = False
 
         self._drive_motor.configure(config=self.DRIVE_CONFIG)
         self._azimuth_motor.configure(config=self.AZIMUTH_CONFIG)
@@ -146,8 +151,19 @@ class SwerveModule:
             self._drive_motor.set_velocity(0.0)
             return SwerveModuleVelocity(0.0, current_angle)
 
-        # In robotpy 2027 these return a new SwerveModuleVelocity (in 2026 they modified it in place)
-        desired = desired.optimize(current_angle).cosine_scale(current_angle)
+        # Optimize with hysteresis: steer to the heading, or to its opposite and drive in reverse, whichever is
+        # nearer, but keep the last choice until the other is nearer by a margin. WPILib's optimize() switches
+        # exactly at 90°, and after an abrupt 90° turn the wheel crossed that line every loop, the choice flipped
+        # with it, and the robot stalled with its wheels fluttering.
+        error = abs((desired.angle - current_angle).radians())  # 0 to π, driving forward
+        if self._reversed:
+            self._reversed = error > PI / 2 - self.FLIP_HYSTERESIS
+        else:
+            self._reversed = error > PI / 2 + self.FLIP_HYSTERESIS
+        if self._reversed:
+            desired = SwerveModuleVelocity(-desired.velocity, desired.angle + Rotation2d(PI))
+        # In robotpy 2027 this returns a new SwerveModuleVelocity (in 2026 it modified it in place)
+        desired = desired.cosine_scale(current_angle)
 
         wheel_rps = desired.velocity / self.WHEEL_CIRCUMFERENCE
         self._drive_motor.set_velocity(wheel_rps * self.DRIVE_GEARING * 60.0)

@@ -14,6 +14,11 @@ Each says where it was found and whether it's fixed. A temporary home until ther
   anyway, a wheel sitting 90° from it chattered ±15° every loop, as `optimize()` picked the heading and its opposite in
   turn. Hold the current angle below a small speed (1 cm/s). Easiest to hit driving from a keyboard (exact 90° turns,
   sticks that drop to zero at once). Fixed on `sim-swerve-physics`.
+- **Optimize with hysteresis.** `optimize()` switches between the heading and its opposite exactly at 90°. After an
+  abrupt 90° turn (a keyboard's W then A) the wheel crossed that line every loop and the choice flipped with it: the
+  robot stalled with its wheels fluttering 30°, cosine scaling cutting the drive to almost nothing, until the stick
+  changed. Keep the last choice until the other is nearer by a margin (20°). Fixed on `sim-swerve-physics`: 2 of 16
+  scripted 90° turns fluttered before, 0 of 32 after.
 
 ## Driver input
 
