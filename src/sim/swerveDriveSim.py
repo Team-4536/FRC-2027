@@ -20,9 +20,15 @@ It's published separately from the robot's own odometry so the two can be compar
 
 On blocks (odometry's `on_blocks`), the wheels are off the carpet: each spins on its motor's torque against its own
 inertia and steers as usual, while the chassis stays where it is and touches nothing.
+
+With `SIMBOT_PHYSICS=mujoco` in the environment (and SimBot's `simbot-physics` package installed), the chassis is a
+rigid body in a MuJoCo model of the field instead: walls, elements and ramps are 3D collisions, and the robot tilts
+and climbs with gravity. The wheels are the same model, solved in the same 0.5 ms slices from the chassis's velocity
+at the start of each 5 ms MuJoCo step; MuJoCo applies the momentum they add as a force and torque over the step.
 """
 
 import json
+import os
 from math import cos, hypot, sin
 from pathlib import Path
 
@@ -35,9 +41,11 @@ from wpimath import (
     Models,
     Pose2d,
     Pose3d,
+    Quaternion,
     Rotation2d,
     Rotation3d,
     Translation2d,
+    Translation3d,
 )
 
 from sim import robotShape
@@ -224,6 +232,9 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._intake_entry.set(robotShape.INTAKE_DEPLOYED)
         self._parts = robotShape.robot_parts(robotShape.INTAKE_DEPLOYED)
         self._published_parts: list[RobotPart] = []
+        # 3D physics (SimBot's simbot-physics, on MuJoCo), when asked for: the chassis is a rigid body there
+        self._world = self._make_world(field_file) if os.environ.get("SIMBOT_PHYSICS") == "mujoco" else None
+        self._world_parts = list(self._parts)
 
         self.log("field_geometry", field_file.read_text(), type_string="json")
         half_length, half_width = BUMPER_LENGTH / 2.0, BUMPER_WIDTH / 2.0
@@ -240,7 +251,31 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._publish_colliders()
         self._collide()
         self._update_terrain()
+        if self._world is not None:
+            # Out of anything the start overlapped, as the flat physics put it
+            self._world.teleport(self._x, self._y, self._heading)
+            self._read_world()
         self._write_sensors()
+
+    def _make_world(self, field_file: Path):
+        from simbot_physics import Part, Robot, World
+
+        robot = Robot(
+            mass=ROBOT_MASS,
+            moi=ROBOT_MOI,
+            wheels=[(m.x, m.y) for m in self._modules],
+            wheel_radius=SwerveModule.WHEEL_DIAMETER / 2.0,
+            parts=[
+                Part(p.name, p.center, p.size, p.bottom, min(p.top, 3.0))
+                for p in self._parts
+            ],
+        )
+        print("SwerveDriveSim: 3D physics (MuJoCo)")
+        return World(
+            json.loads(field_file.read_text()),
+            robot,
+            start=(self._x, self._y, self._heading),
+        )
 
     def set_intake_angle(self, angle: radians) -> None:
         """The intake's angle (0 deployed, -π/2 stowed), for an intake subsystem's sim to call each loop."""
@@ -255,6 +290,25 @@ class SwerveDriveSim(NetworkTablesMixin):
             self._vx = self._vy = self._omega = 0.0
             self._wall_normal = None
         start_velocity = (self._vx, self._vy)
+        if self._world is not None:
+            self._update_world(dt, on_blocks)
+        else:
+            self._update_flat(dt, on_blocks)
+
+        # Acceleration over the loop, in robot coordinates (what the NavX feels, including wall impacts)
+        ax = (self._vx - start_velocity[0]) / dt
+        ay = (self._vy - start_velocity[1]) / dt
+        c, s = cos(self._heading), sin(self._heading)
+        self._acceleration = (ax * c + ay * s, -ax * s + ay * c)
+
+        for module in self._modules:
+            module.run_controllers(dt, vbus)
+        # TODO: Feed motor currents into BatterySim to model voltage sag
+        self._write_sensors()
+        self._publish()
+
+    def _update_flat(self, dt: seconds, on_blocks: bool) -> None:
+        """The 2.5D physics: the chassis integrated here, collisions resolved against the field file."""
         steps = max(1, round(dt / SUBSTEP))
         step_dt = dt / steps
         steps_per_collision = max(1, round(COLLISION_STEP / step_dt))
@@ -269,17 +323,56 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._contacts = sorted(contacts)
         self._update_terrain()
 
-        # Acceleration over the loop, in robot coordinates (what the NavX feels, including wall impacts)
-        ax = (self._vx - start_velocity[0]) / dt
-        ay = (self._vy - start_velocity[1]) / dt
-        c, s = cos(self._heading), sin(self._heading)
-        self._acceleration = (ax * c + ay * s, -ax * s + ay * c)
+    def _update_world(self, dt: seconds, on_blocks: bool) -> None:
+        """The 3D physics: each MuJoCo step, the wheels push the chassis from where MuJoCo has it going."""
+        world = self._world
+        # Walls are MuJoCo's here: the flat physics' wall blocking would clip the chassis's velocity in every slice
+        # (one wall touched at startup ratcheted the robot sideways)
+        self._wall_normal = None
+        self._move_world_parts()
+        slices = max(1, round(world.timestep / SUBSTEP))
+        for _ in range(max(1, round(dt / world.timestep))):
+            if on_blocks:
+                # Lifted: the chassis stays where it is and the wheels spin free
+                for _ in range(slices):
+                    self._step_wheels_in_air(world.timestep / slices)
+                continue
+            self._vx, self._vy, self._omega = world.velocity
+            self._heading = world.heading
+            before = (self._vx, self._vy, self._omega)
+            for _ in range(slices):
+                self._step_physics(world.timestep / slices)
+            # The momentum the wheels added over the step, applied by MuJoCo with the walls and ramps pushing back
+            world.step(
+                force=(
+                    ROBOT_MASS * (self._vx - before[0]) / world.timestep,
+                    ROBOT_MASS * (self._vy - before[1]) / world.timestep,
+                ),
+                torque=ROBOT_MOI * (self._omega - before[2]) / world.timestep,
+            )
+        if on_blocks:
+            self._vx = self._vy = self._omega = 0.0
+        else:
+            self._vx, self._vy, self._omega = world.velocity
+        self._read_world()
 
-        for module in self._modules:
-            module.run_controllers(dt, vbus)
-        # TODO: Feed motor currents into BatterySim to model voltage sag
-        self._write_sensors()
-        self._publish()
+    def _move_world_parts(self) -> None:
+        """Parts that moved (the intake swinging) move in the world too."""
+        for part, before in zip(self._parts, self._world_parts):
+            if part != before:
+                self._world.move_part(part.name, part.center, part.bottom)
+        self._world_parts = list(self._parts)
+
+    def _read_world(self) -> None:
+        """The chassis's pose and contacts as MuJoCo has them."""
+        (x, y, z), (w, qx, qy, qz) = self._world.pose
+        self._x, self._y, self._heading = x, y, self._world.heading
+        self._pose3d = Pose3d(Translation3d(x, y, z), Rotation3d(Quaternion(w, qx, qy, qz)))
+        self._contacts = self._world.contacts()
+        c, s = cos(self._heading), sin(self._heading)
+        self._surfaces = self._geometry.surfaces_under(
+            [(x + u * c - v * s, y + u * s + v * c) for u, v in ((m.x, m.y) for m in self._modules)]
+        )
 
     def _step_physics(self, dt: seconds) -> None:
         radius = SwerveModule.WHEEL_DIAMETER / 2.0
@@ -412,8 +505,12 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._x, self._y = pose.x, pose.y
         self._heading = pose.rotation().radians()
         self._vx = self._vy = self._omega = 0.0
-        self._contacts = self._collide()
-        self._update_terrain()
+        if self._world is not None:
+            self._world.teleport(self._x, self._y, self._heading)
+            self._read_world()
+        else:
+            self._contacts = self._collide()
+            self._update_terrain()
         self._write_sensors()
 
     def _write_sensors(self) -> None:
