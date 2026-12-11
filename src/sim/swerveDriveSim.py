@@ -261,7 +261,7 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._write_sensors()
 
     def _make_world(self, field_file: Path):
-        from simbot_physics import Part, Robot, World
+        from simbot_physics import Game, Part, Robot, World
 
         robot = Robot(
             mass=ROBOT_MASS,
@@ -273,12 +273,32 @@ class SwerveDriveSim(NetworkTablesMixin):
                 for p in self._parts
             ],
         )
-        print("SwerveDriveSim: 3D physics (MuJoCo)")
-        return World(
+        # The game's pieces on the field (SIMBOT_GAME names another bundled game, or a game file)
+        game = Game.load(os.environ.get("SIMBOT_GAME", "2026-rebuilt"))
+        print(f"SwerveDriveSim: 3D physics (MuJoCo), {game.year} {game.name}")
+        world = World(
             json.loads(field_file.read_text()),
             robot,
             start=(self._x, self._y, self._heading),
+            game=game,
         )
+        # For viewers: what each kind of piece is, and what's held off the field
+        self.log(
+            "game_pieces",
+            json.dumps(
+                {
+                    "version": 1,
+                    "game": f"{game.year} {game.name}",
+                    "pieces": {
+                        kind.name: {"shape": "sphere", "diameter": kind.diameter}
+                        for kind in game.pieces.values()
+                    },
+                    "reserves": game.reserve_counts,
+                }
+            ),
+            type_string="json",
+        )
+        return world
 
     def set_intake_angle(self, angle: radians) -> None:
         """The intake's angle (0 deployed, -π/2 stowed), for an intake subsystem's sim to call each loop."""
@@ -543,7 +563,18 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._navx.get_double("Acceleration X").set(self._acceleration[0])
         self._navx.get_double("Acceleration Y").set(self._acceleration[1])
 
+    def _publish_pieces(self) -> None:
+        """Where each game piece is (`pieces/<kind>`, field meters, the middle of each)."""
+        for kind in self._world.game.pieces if self._world.game else ():
+            self.log(
+                f"pieces/{kind}",
+                [Translation3d(x, y, z) for x, y, z in self._world.piece_positions(kind)],
+                element_type=Translation3d,
+            )
+
     def _publish(self) -> None:
+        if self._world is not None:
+            self._publish_pieces()
         pose = self.get_pose()
         self._field.set_robot_pose(pose)
         self.log("Field", self._field)
