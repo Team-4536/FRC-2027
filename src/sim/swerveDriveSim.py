@@ -159,6 +159,9 @@ class _Module:
         self.drive_voltage = 0.0
         self.wheel_speed: radians_per_second = 0.0
         self.current = 0.0
+        # How hard the floor pushes up on this wheel (N): its share of the weight, or with 3D physics what MuJoCo
+        # reports (none in the air, more on the rear wheels while accelerating)
+        self.load = ROBOT_MASS * GRAVITY / 4
 
     def drive_torque(self) -> float:
         """Torque at the wheel from the drive motor, within the SPARK's current limit."""
@@ -339,6 +342,9 @@ class SwerveDriveSim(NetworkTablesMixin):
                 continue
             self._vx, self._vy, self._omega = world.velocity
             self._heading = world.heading
+            # Each wheel grips as hard as it's pressed into the floor
+            for module, load in zip(self._modules, world.wheel_loads()):
+                module.load = load
             before = (self._vx, self._vy, self._omega)
             for _ in range(slices):
                 self._step_physics(world.timestep / slices)
@@ -376,7 +382,6 @@ class SwerveDriveSim(NetworkTablesMixin):
 
     def _step_physics(self, dt: seconds) -> None:
         radius = SwerveModule.WHEEL_DIAMETER / 2.0
-        max_friction = WHEEL_FRICTION * ROBOT_MASS * GRAVITY / len(self._modules)
         c, s = cos(self._heading), sin(self._heading)
         force_x = force_y = torque = 0.0
         for module in self._modules:
@@ -392,6 +397,7 @@ class SwerveDriveSim(NetworkTablesMixin):
             # Slip: how fast the tread moves over the carpet, along the wheel and across it. While gripping,
             # friction is stiff (proportional to slip), so the wheel speed is solved implicitly to stay stable;
             # once sliding, friction is capped and the explicit update is fine.
+            max_friction = WHEEL_FRICTION * module.load
             stiffness = max_friction / FULL_GRIP_SLIP
             torque_in = module.drive_torque()
             gripping_speed = (
