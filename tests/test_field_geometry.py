@@ -201,9 +201,35 @@ def test_load_version_2(tmp_path: Path) -> None:
     assert isclose(field.floor_height((3, 2)), 0.1)
 
 
+def test_load_version_3_leaves_out_what_stops_only_pieces(tmp_path: Path) -> None:
+    path = tmp_path / "field.json"
+    path.write_text(
+        json.dumps({
+            "version": 3,
+            "boundary": [[0, 0], [10, 0], [10, 5], [0, 5]],
+            "obstacles": [
+                {"name": "hub", "polygon": [[4, 2], [5, 2], [5, 3], [4, 3]]},
+                {"name": "depot rim", "polygon": [[0, 1], [0.7, 1], [0.7, 1.05], [0, 1.05]], "z": [0, 0.029], "stops": "pieces"},
+                {"name": "railing", "polygon": [[9, 0], [9.1, 0], [9.1, 5], [9, 5]], "stops": "robots"},
+            ],
+            "surfaces": [
+                {"name": "ramp", "polygon": [[2, 1, 0], [4, 1, 0.2], [4, 4, 0.2], [2, 4, 0]]},
+                {"name": "chute", "polygon": [[6, 1, 0.7], [7, 1, 0.45], [7, 2, 0.45], [6, 2, 0.7]], "stops": "pieces"},
+            ],
+            "hulls": [{"name": "funnel", "vertices": [[4, 2, 1.2], [5, 2, 1.2], [4.5, 3, 1.8]], "stops": "pieces"}],
+            "goals": [],
+            "openings": [],
+        })
+    )
+    field = FieldGeometry.load(path)
+    assert [o.name for o in field.obstacles] == ["hub", "railing"]
+    assert [s.name for s in field.surfaces] == ["ramp"]
+    assert field.floor_height((6.5, 1.5)) == 0, "a robot doesn't ride the chute"
+
+
 def test_newer_version_is_refused(tmp_path: Path) -> None:
     path = tmp_path / "field.json"
-    path.write_text(json.dumps({"version": 3, "boundary": [[0, 0], [1, 0], [1, 1]]}))
+    path.write_text(json.dumps({"version": 4, "boundary": [[0, 0], [1, 0], [1, 1]]}))
     with pytest.raises(ValueError, match="newer"):
         FieldGeometry.load(path)
 

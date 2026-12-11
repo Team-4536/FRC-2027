@@ -14,6 +14,11 @@ Version 2 (`"version": 2`) adds heights. Files without a version are version 1, 
   not (a ramp is one or more patches sharing a name). Where patches overlap the highest one counts; off every
   patch the floor is at 0.
 
+Version 3 (Model Primer's, for a 3D sim with game pieces) adds what an obstacle or surface stops: `"stops":
+"robots"` or `"pieces"`, absent for both. This flat physics has no game pieces, so it leaves out what stops only
+pieces (a depot's rim a robot drives over, an outpost's chute). Version 3's `hulls`, `goals` and `openings` are for
+the 3D sim (SimBot's simbot-physics) and are ignored here: a hull that should stop robots comes with an obstacle.
+
 The robot is its bumper rectangle, standing on the floor under its center, or (`resolve_parts`) several rectangles
 in robot coordinates, each with its own height range: the bumpers and an intake reaching out past them. `resolve`
 pushes it out of anything it overlaps (translation only, using the separating axis theorem). `terrain` gives its
@@ -43,7 +48,7 @@ CONTACT_TOLERANCE: meters = 0.001
 FLATNESS_TOLERANCE: meters = 0.001
 # Rounding allowance for points on an edge and for degenerate fits
 EPSILON = 1e-9
-FIELD_FILE_VERSION = 2
+FIELD_FILE_VERSION = 3
 DEFAULT_FIELD = Path(__file__).parent / "fieldLayouts" / "rebuilt2026.json"
 
 
@@ -285,6 +290,8 @@ class FieldGeometry:
             raise ValueError(message)
         obstacles = []
         for entry in data.get("obstacles", []):
+            if entry.get("stops") == "pieces":
+                continue
             name = entry["name"]
             bottom, top = entry.get("z", (0.0, inf))
             if "polygon" in entry:
@@ -308,6 +315,7 @@ class FieldGeometry:
         surfaces = tuple(
             Surface.from_points(entry["name"], [tuple(p) for p in entry["polygon"]])
             for entry in data.get("surfaces", [])
+            if entry.get("stops") != "pieces"
         )
         boundary = ConvexPolygon.from_points(
             "boundary", [tuple(p) for p in data["boundary"]]
