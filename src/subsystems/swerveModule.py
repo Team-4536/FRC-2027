@@ -34,7 +34,7 @@ class SwerveModule:
         self._azimuth_motor = RevMotor(device_id=azimuth_motor_id)
         self._absolute_encoder = CANcoder(device_id=azimuth_encoder_id, canbus=CANBus())
 
-        self._translation = position
+        self.translation = position
 
         self._drive_motor.set_position(0)
         self.reset_azimuth_encoder()
@@ -141,7 +141,7 @@ class SwerveModules(NamedTuple):
     ]:
         return (
             self.front_left.module_position,
-            self.front_left.module_position,
+            self.front_right.module_position,
             self.back_left.module_position,
             self.back_right.module_position,
         )
