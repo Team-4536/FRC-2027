@@ -294,6 +294,8 @@ class SwerveDriveSim(NetworkTablesMixin):
                         for kind in game.pieces.values()
                     },
                     "reserves": game.reserve_counts,
+                    # Where pieces score (the field file's goals): their counts are `goals/counts`, in this order
+                    "goals": [{"name": g.name, "alliance": g.alliance} for g in world.goals],
                 }
             ),
             type_string="json",
@@ -564,13 +566,16 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._navx.get_double("Acceleration Y").set(self._acceleration[1])
 
     def _publish_pieces(self) -> None:
-        """Where each game piece is (`pieces/<kind>`, field meters, the middle of each)."""
+        """Where each game piece is (`pieces/<kind>`, field meters, the middle of each), and how many each goal has
+        scored (`goals/counts`, in `game_pieces`' goals order)."""
         for kind in self._world.game.pieces if self._world.game else ():
             self.log(
                 f"pieces/{kind}",
                 [Translation3d(x, y, z) for x, y, z in self._world.piece_positions(kind)],
                 element_type=Translation3d,
             )
+        if self._world.goals:
+            self.log("goals/counts", [goal.count for goal in self._world.goals], element_type=int)
 
     def _publish(self) -> None:
         if self._world is not None:
