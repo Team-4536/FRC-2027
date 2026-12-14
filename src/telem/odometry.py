@@ -45,7 +45,7 @@ class Odometry(SubsystemBase):
         self._odom_field = Field2d()
         self._publish_field()
 
-    def update_gyro(self, angular_velocity: radians_per_second = 0.0) -> None:
+    def update_gyro(self, angular_velocity: radians_per_second) -> None:
         self._gyro.update(angular_velocity=angular_velocity)
 
     def update_pose_estimator(
@@ -70,5 +70,8 @@ class Odometry(SubsystemBase):
     def get_pose(self) -> Pose2d:
         return self._pose_estimator.get_estimated_position()
 
+    def disabled(self) -> None:
+        pass
+
     def _publish_field(self) -> None:
-        self.log("Field", self._odom_field)
+        self.log("field", self._odom_field)

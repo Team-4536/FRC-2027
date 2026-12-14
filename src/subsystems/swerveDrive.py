@@ -15,8 +15,12 @@ class SwerveDrive(SubsystemBase):
     - Should have getter methods for things that will need to be accessed by the Odometry object, like calculated velocities of the robot or kinematics.
     """
 
+    # TODO: This isn't a TODO, this is an ephemeral comment to note that the _ is there so that Ruff doesn't get mad at me
     def drive(self, _: ChassisVelocities) -> None:
-        pass
+        pass  # TODO: Actually write the drive code, lol
+
+    def disabled(self) -> None:
+        pass  # TODO: Stop motors AND configure them to a coasting mode after a short period of time has elapsed
 
     def get_kinematics(self) -> SwerveDrive4Kinematics:
         return SwerveDrive4Kinematics(
