@@ -137,8 +137,7 @@ class RevMotorConfig:
     @property
     def _base_config(self) -> SparkBaseConfig:
         return (
-            self._spark_max_config
-            .apply(
+            self._spark_max_config.apply(
                 (self._closed_loop_config)
                 .apply(self._feed_forward_config)
                 .apply(self._max_motion_config),

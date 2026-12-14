@@ -1,3 +1,8 @@
+"""DO NOT IMPORT FROM THIS MODULE DIRECTLY.
+Instead, please import directly from utils.
+i.e. `from utils import TimeData`, not `from utils._utilities import TimeData`.
+"""
+
 from collections.abc import Callable
 from math import atan2, cos, hypot, sin
 

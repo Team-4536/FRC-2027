@@ -22,6 +22,12 @@ class SubsystemBase(NetworkTablesMixin, CommandsV2Subsystem):
         super().__init__(table_str=table, inst=inst)
 
     def disabled(self) -> None:
+        self.__warn(self.disabled)
+
+    def periodic(self) -> None:
+        self.publish()
+
+    def publish(self) -> None:
         pass
 
     def __warn(self, method: Callable[..., Any]) -> None:

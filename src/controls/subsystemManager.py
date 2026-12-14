@@ -2,6 +2,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, fields
 from typing import NamedTuple
 
+from commands2 import cmd
+
 from controls.autos import Autos
 from controls.inputs import Inputs
 from subsystemBase import SubsystemBase
@@ -27,9 +29,38 @@ class SubsystemManager:
     autos: Autos
 
     def __post_init__(self) -> None:
-        """Defines and schedules all of the commands to run during teleop.
+        """Define and schedule all of the commands to run during teleop.
         - Commands should call local, private method to organize the code.
         """
+        drive_command = cmd.run(
+            self._drive_swerve_drive,
+            self.subsystems.swerve_drive,
+        )
+
+        odometry_command = cmd.run(
+            self._update_odometry,
+            self.odometry,
+        ).ignoring_disable(True)
+
+        self.odometry.set_default_command(odometry_command)
+        self.subsystems.swerve_drive.set_default_command(drive_command)
+
+    def _update_odometry(self) -> None:
+        odom = self.odometry
+        drive = self.subsystems.swerve_drive
+
+        odom.update_gyro(
+            0.0
+        )  # TODO: Pass in the calculated angular velocity of the Swerve Drive
+        odom.update_pose_estimator(
+            odom.get_gyro_angle(),
+            drive.get_module_positions(),
+        )
+
+    def _drive_swerve_drive(self) -> None:
+        self.subsystems.swerve_drive.drive(
+            self.inputs.calculate_drive(self.odometry.get_gyro_angle())
+        )
 
     def get_subsystems(self) -> Iterable[SubsystemBase]:
         subsystems = list(self.subsystems)
