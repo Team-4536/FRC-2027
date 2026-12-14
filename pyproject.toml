@@ -13,6 +13,7 @@ dependencies = [
     "limelightlib-python",
     "phoenix6",
     "photonlibpy",
+    "commands3 @ git+https://github.com/zachwaffle4/commandsv3-python.git",
     "certifi",       # Dev Tool
     "line-profiler", # Dev Tool
     "pre-commit",   # Dev Tool

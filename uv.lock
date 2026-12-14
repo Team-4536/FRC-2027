@@ -178,6 +178,15 @@ wheels = [
 ]
 
 [[package]]
+name = "commands3"
+version = "0.2.1"
+source = { git = "https://github.com/zachwaffle4/commandsv3-python.git#aab8852a2b747db0543b5ec87c86891fd46b9c55" }
+dependencies = [
+    { name = "robotpy" },
+    { name = "wpilib" },
+]
+
+[[package]]
 name = "cryptography"
 version = "50.0.0"
 source = { registry = "https://pypi.org/simple" }
@@ -251,6 +260,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "certifi" },
+    { name = "commands3" },
     { name = "limelightlib-python" },
     { name = "line-profiler" },
     { name = "phoenix6" },
@@ -268,6 +278,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "certifi" },
+    { name = "commands3", git = "https://github.com/zachwaffle4/commandsv3-python.git" },
     { name = "limelightlib-python" },
     { name = "line-profiler" },
     { name = "phoenix6" },
