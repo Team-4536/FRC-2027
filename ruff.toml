@@ -28,7 +28,7 @@ ignore = [
 ]
 
 [lint.per-file-ignores]
-"!src/utils/**.py" = [  # Ignore these rules in all files but utils
+"!src/utils/**.py" = [  # Ignore these rules in all files but utils  # TODO: Figure out WHY THIS DOESN'T WORKKKKK!!!!! I DID EXACTLY WHAT THE DOCUMENTATION SAID TO DO!!!!!!!!!!!!! "https://docs.astral.sh/ruff/settings/#lint_per-file-ignores"
     "D100",     # Missing docstring in public module
     "D102",     # Missing docstring in public method
     "D104",     # Missing docstring in public package
