@@ -233,6 +233,10 @@ class SwerveDriveSim(NetworkTablesMixin):
             robotShape.INTAKE_DEPLOYED
         )
         self._intake_entry.set(robotShape.INTAKE_DEPLOYED)
+        # A viewer's request to put the game pieces back where they start (SimBot's Reset Game Pieces): a counter, and
+        # each changed value resets once, so a client resending its last value on reconnecting doesn't
+        self._reset_pieces = table.get_integer_topic("pieces/reset").subscribe(0)
+        self._last_reset = self._reset_pieces.get()
         self._parts = robotShape.robot_parts(robotShape.INTAKE_DEPLOYED)
         self._published_parts: list[RobotPart] = []
         # 3D physics (SimBot's simbot-physics, on MuJoCo), when asked for: the chassis is a rigid body there
@@ -316,6 +320,10 @@ class SwerveDriveSim(NetworkTablesMixin):
             self._wall_normal = None
         start_velocity = (self._vx, self._vy)
         if self._world is not None:
+            reset = self._reset_pieces.get()
+            if reset != self._last_reset:
+                self._last_reset = reset
+                self._world.reset_pieces()
             self._update_world(dt, on_blocks)
         else:
             self._update_flat(dt, on_blocks)
