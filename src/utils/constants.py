@@ -10,6 +10,10 @@ BATTERY_VOLTS: volts = 12.0
 NEAR_ZERO: float = 1e-4
 MOTOR_BUS_ID: int = 0
 
+# The 2026 field (REBUILT). WPILib 2027's field frame puts the origin at its middle, +x toward the blue alliance wall
+FIELD_LENGTH: meters = 16.541
+FIELD_WIDTH: meters = 8.069
+
 MODULE_DISTANCE: meters = inches_to_meters(10.875)
 
 # TODO: Placeholder until the 2027 robot exists: dino-juice-onshape's (the 2026 robot's model), measured on it

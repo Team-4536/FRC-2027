@@ -21,6 +21,7 @@ from wpimath import (
 
 from subsystemBase import SubsystemBase
 from telem.odometry import Odometry
+from utils.constants import FIELD_LENGTH, FIELD_WIDTH
 from utils.units import degrees, inches_to_meters, meters, seconds
 
 TAG_LAYOUT_FILE = Path(__file__).parent / "fieldLayouts" / "2026-rebuilt-welded.json"
@@ -104,8 +105,8 @@ class Vision(SubsystemBase):
     MAX_HEIGHT: meters = (
         0.5  # a robot pose this far above or below the carpet is a bad solve
     )
-    FIELD_LENGTH: meters = 16.541
-    FIELD_WIDTH: meters = 8.069
+    FIELD_LENGTH: meters = FIELD_LENGTH
+    FIELD_WIDTH: meters = FIELD_WIDTH
     FIELD_MARGIN: meters = 0.5
     SHOW_ESTIMATE_FOR: seconds = (
         0.5  # after this long without a new estimate, stop showing the last one
@@ -175,13 +176,10 @@ class Vision(SubsystemBase):
             return "no tags"
         if abs(estimate.pose.z) > self.MAX_HEIGHT:
             return "pose off the floor"
+        # WPILib 2027's field frame has its origin at the field's middle
         if not (
-            -self.FIELD_MARGIN
-            <= estimate.pose.x
-            <= self.FIELD_LENGTH + self.FIELD_MARGIN
-            and -self.FIELD_MARGIN
-            <= estimate.pose.y
-            <= self.FIELD_WIDTH + self.FIELD_MARGIN
+            abs(estimate.pose.x) <= self.FIELD_LENGTH / 2 + self.FIELD_MARGIN
+            and abs(estimate.pose.y) <= self.FIELD_WIDTH / 2 + self.FIELD_MARGIN
         ):
             return "pose off the field"
         if len(estimate.tag_ids) == 1:

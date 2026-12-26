@@ -105,7 +105,8 @@ def test_load_field_file(tmp_path: Path) -> None:
 
 def test_default_field_loads() -> None:
     field = FieldGeometry.load(DEFAULT_FIELD)
-    assert field.boundary.project((1.0, 0.0)) == (0.0, 16.541)  # WPILib's 2026 field layout
+    # WPILib 2027's field frame: the origin at the middle
+    assert field.boundary.project((1.0, 0.0)) == (-8.2705, 8.2705)
 
 
 def test_tiny_overlap_is_resolved_but_not_reported() -> None:
@@ -237,14 +238,14 @@ def test_newer_version_is_refused(tmp_path: Path) -> None:
 # The 2026 field, exported by Model Primer from FIRST's field model
 
 REBUILT = FieldGeometry.load(Path(__file__).parent.parent / "src/telem/fieldLayouts/rebuilt2026.json")
-CENTER = (16.541 / 2, 8.069 / 2)
+CENTER = (0.0, 0.0)  # WPILib 2027's field frame
 # How far twins' points may differ: they're measured on each alliance's own parts
 TWIN_TOLERANCE: meters = 0.003
 
 
 def test_rebuilt_alliances_are_twins() -> None:
     """Red is blue turned 180° about the field's middle, except the trench arms: the field has each trench's hinged
-    arm on the same side (high y), so those are mirrored end for end, and a mirrored right is that alliance's left.
+    arm on the same side (low y in WPILib 2027's frame), so those are mirrored end for end, and a mirrored right is that alliance's left.
     Pieces of one thing share a name, so twins are compared by name, all their pieces together."""
 
     def shapes(prefix: str) -> dict[str, list[ConvexPolygon]]:
@@ -283,7 +284,7 @@ def test_rebuilt_alliances_are_twins() -> None:
 
 
 def test_rebuilt_trench_fits_a_low_robot_only() -> None:
-    under_trench = Pose2d(4.625, 0.6, Rotation2d())
+    under_trench = Pose2d(3.6455, 3.4345, Rotation2d.from_degrees(180))
     pose, contacts = REBUILT.resolve(under_trench, SIZE, SIZE, ROBOT_HEIGHT)
     assert (pose.x, pose.y, contacts) == (under_trench.x, under_trench.y, [])
     _, contacts = REBUILT.resolve(under_trench, SIZE, SIZE, 0.8)
@@ -291,10 +292,11 @@ def test_rebuilt_trench_fits_a_low_robot_only() -> None:
 
 
 def test_rebuilt_bump_tilts_the_robot() -> None:
-    climbing = REBUILT.terrain(Pose2d(4.35, 2.5, Rotation2d()), WHEELS)
+    # Driving from the blue wall toward the middle (-x), up the bump's slope
+    climbing = REBUILT.terrain(Pose2d(3.9205, 1.5345, Rotation2d.from_degrees(180)), WHEELS)
     assert climbing.rotation().y < -radians(10)  # the bump's slopes are about 15°
-    assert REBUILT.surfaces_under([(4.35, 2.5)]) == ["Blue Bump, right"]
-    top = REBUILT.terrain(Pose2d(4.626, 2.5, Rotation2d()), WHEELS)
+    assert REBUILT.surfaces_under([(3.9205, 1.5345)]) == ["Blue Bump, right"]
+    top = REBUILT.terrain(Pose2d(3.6445, 1.5345, Rotation2d.from_degrees(180)), WHEELS)
     # Straddling the ridge (0.167 m up, 15° slopes), one wheel pair on each slope: level within a few hundredths of
     # a degree (the ridge is measured, not exactly here), at the wheels' height. The frame isn't checked against
     # the ridge, so a robot can't get stuck on top.

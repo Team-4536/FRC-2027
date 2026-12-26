@@ -15,9 +15,12 @@ from wpimath import (
 
 from telem.fieldGeometry import FieldGeometry
 from telem.odometry import Odometry
-from utils.constants import BUMPER_LENGTH
+from utils.constants import BUMPER_LENGTH, FIELD_LENGTH
 
 HALF = BUMPER_LENGTH / 2
+# WPILib 2027's field frame: the origin at the middle, +x toward the blue wall
+BLUE_WALL = FIELD_LENGTH / 2
+ALONG_WALL = 0.0345  # y, a little left of the middle as the blue drivers see it
 # Walls only: these tests drive at the blue wall where the default field has its tower
 PERIMETER = Path(__file__).parent.parent / "src/telem/fieldLayouts/perimeter2026.json"
 D = 0.276
@@ -33,12 +36,13 @@ def wheels(distance: float) -> tuple[SwerveModulePosition, ...]:
     return tuple(SwerveModulePosition(distance, Rotation2d()) for _ in range(4))
 
 
-def make_odometry(x: float) -> Odometry:
+def make_odometry(from_wall: float) -> Odometry:
+    """Facing the blue wall, `from_wall` meters out."""
     return Odometry(
         can_id=31,
         swerve_kinematics=KINEMATICS,
         swerve_module_positions=wheels(0.0),  # type: ignore[arg-type]
-        init_pose=Pose2d(x, 4.0, Rotation2d.from_degrees(180)),
+        init_pose=Pose2d(BLUE_WALL - from_wall, ALONG_WALL, Rotation2d()),
         field=FieldGeometry.load(PERIMETER),
     )
 
@@ -48,8 +52,8 @@ def test_odometry_stays_inside_the_blue_wall() -> None:
     odometry = make_odometry(1.0)
     for step in range(1, 21):
         odometry.update_pose_estimator(Rotation2d(), wheels(0.1 * step))  # type: ignore[arg-type]
-    assert abs(odometry.get_pose().x - HALF) < 0.02
-    assert abs(odometry.get_pose().y - 4.0) < 0.01  # along the wall is untouched
+    assert abs(odometry.get_pose().x - (BLUE_WALL - HALF)) < 0.02
+    assert abs(odometry.get_pose().y - ALONG_WALL) < 0.01  # along the wall is untouched
 
 
 def test_clamp_survives_a_late_vision_measurement() -> None:
@@ -61,11 +65,11 @@ def test_clamp_survives_a_late_vision_measurement() -> None:
     for step in range(1, 21):
         odometry.update_pose_estimator(Rotation2d(), wheels(0.1 * step))  # type: ignore[arg-type]
     odometry.add_vision_measurement(
-        Pose2d(1.0, 4.0, Rotation2d.from_degrees(180)), captured, (1.0, 1.0, 1.0)
+        Pose2d(BLUE_WALL - 1.0, ALONG_WALL, Rotation2d()), captured, (1.0, 1.0, 1.0)
     )
-    assert odometry.get_pose().x > HALF - 0.05
+    assert odometry.get_pose().x < BLUE_WALL - HALF + 0.05
     odometry.update_pose_estimator(Rotation2d(), wheels(2.0))  # type: ignore[arg-type]
-    assert abs(odometry.get_pose().x - HALF) < 0.02
+    assert abs(odometry.get_pose().x - (BLUE_WALL - HALF)) < 0.02
 
 
 def test_no_field_means_no_clamp() -> None:
@@ -130,9 +134,9 @@ def test_on_blocks_holds_the_pose_and_drives_on_from_there() -> None:
     for step in range(1, 21):
         odometry.update_pose_estimator(Rotation2d(), wheels(0.1 * step))  # type: ignore[arg-type]
     assert odometry.is_on_blocks()
-    assert abs(odometry.get_pose().x - 5.0) < 0.001
+    assert abs(odometry.get_pose().x - (BLUE_WALL - 5.0)) < 0.001
     on_blocks.set(False)
     odometry.update_pose_estimator(Rotation2d(), wheels(2.5))  # type: ignore[arg-type]
     assert not odometry.is_on_blocks()
-    assert abs(odometry.get_pose().x - 4.5) < 0.001  # 0.5 m more, facing -x
+    assert abs(odometry.get_pose().x - (BLUE_WALL - 4.5)) < 0.001  # 0.5 m more, facing +x
     on_blocks.close()

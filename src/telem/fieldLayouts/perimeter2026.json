@@ -1,7 +1,7 @@
 {
   "name": "2026 field perimeter (simple)",
   "units": "meters",
-  "origin": "WPILib field coordinates: blue alliance wall, right corner as seen from the blue driver station",
-  "boundary": [[0.0, 0.0], [16.540, 0.0], [16.540, 8.069], [0.0, 8.069]],
+  "origin": "WPILib 2027 field coordinates: the field's middle, +x toward the blue alliance wall, +y to its left facing +x",
+  "boundary": [[8.2705, 4.0345], [-8.2695, 4.0345], [-8.2695, -4.0345], [8.2705, -4.0345]],
   "obstacles": []
 }

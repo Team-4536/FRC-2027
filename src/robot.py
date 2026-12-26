@@ -1,5 +1,5 @@
 from commands2 import Command, CommandScheduler, TimedCommandRobot
-from wpimath import Pose2d
+from wpimath import Pose2d, Rotation2d
 
 from controls.autos import Autos
 from controls.inputs import Inputs
@@ -11,6 +11,7 @@ from telem.fieldGeometry import FieldGeometry
 from telem.networkTablesMixin import NetworkTablesMixin
 from telem.odometry import Odometry
 from telem.vision import CAMERAS, Vision
+from utils.constants import FIELD_LENGTH, FIELD_WIDTH
 from utils.units import seconds
 
 GYRO_CAN_ID = 31  # TODO: Update this ID to be the real one. This is just a placeholder
@@ -32,7 +33,12 @@ class Robot(NetworkTablesMixin, TimedCommandRobot):
         self.autonomous_command = None
 
         subsystems = RobotSubsystems(swerve_drive=SwerveDrive(period=self.get_period()))
-        init_pose = Pose2d()  # TODO: Replace this with the real initial pose of the robot, or at least a good guess, if possible
+        # TODO: Replace this with the real initial pose of the robot, or at least a good guess, if possible. For now
+        # the blue wall's right corner, facing downfield (WPILib 2027's field frame: origin at the middle, +x toward
+        # the blue wall), where Pose2d() put it in the 2026 frame
+        init_pose = Pose2d(
+            FIELD_LENGTH / 2, FIELD_WIDTH / 2, Rotation2d.from_degrees(180.0)
+        )
 
         odometry = Odometry(
             can_id=GYRO_CAN_ID,

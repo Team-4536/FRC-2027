@@ -43,8 +43,9 @@ class Inputs:
 
     @staticmethod
     def driver_forward() -> Rotation2d:
-        """The field direction that is away from our driver station: +x for blue, -x for red."""
-        return Rotation2d.from_degrees(180.0) if MatchData.is_red() else Rotation2d()
+        """The field direction that is away from our driver station. WPILib 2027's field frame has +x pointing
+        toward the blue alliance wall, so blue drives away along -x and red along +x."""
+        return Rotation2d() if MatchData.is_red() else Rotation2d.from_degrees(180.0)
 
     def robot_oriented_held(self) -> bool:
         return self._robot_oriented.get_as_boolean()

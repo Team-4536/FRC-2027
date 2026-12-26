@@ -47,7 +47,7 @@ def make_vision() -> tuple[Vision, FakeOdometry]:
 def test_layout_has_the_2026_tags() -> None:
     tags = load_tag_layout()
     assert len(tags) == 32
-    assert abs(tags[31].y - 3.746) < 0.001
+    assert abs(tags[31].y - 0.2885) < 0.001  # WPILib 2027's field frame: the origin at the middle
 
 
 def test_multi_tag_is_accepted_with_distance_scaled_std_devs() -> None:
@@ -61,7 +61,7 @@ def test_multi_tag_is_accepted_with_distance_scaled_std_devs() -> None:
 
 def test_untrustworthy_estimates_are_rejected() -> None:
     vision, odometry = make_vision()
-    assert not vision.add_estimate(estimate(x=-3.0))  # off the field
+    assert not vision.add_estimate(estimate(x=-9.0))  # off the field (the red wall is at -8.27)
     assert not vision.add_estimate(estimate(z=1.0))  # off the floor
     assert not vision.add_estimate(estimate(tags=(31,), ambiguity=0.4))
     assert not vision.add_estimate(estimate(tags=(31,), distance=6.0))
@@ -79,7 +79,8 @@ def test_single_tag_must_agree_with_odometry_but_multi_tag_need_not() -> None:
 
 def sim(*obstacles: ConvexPolygon) -> VisionSim:
     boundary = ConvexPolygon.from_points(
-        "boundary", [(0, 0), (16.541, 0), (16.541, 8.069), (0, 8.069)]
+        "boundary",  # WPILib 2027's field frame: the origin at the middle, +x toward the blue wall
+        [(-8.2705, -4.0345), (8.2705, -4.0345), (8.2705, 4.0345), (-8.2705, 4.0345)],
     )
     vision, _ = make_vision()
     return VisionSim(vision, CAMERAS, FieldGeometry("test", boundary, obstacles))
@@ -95,13 +96,13 @@ def visible(vision_sim: VisionSim, x: float, y: float, heading_deg: float) -> se
 
 
 def test_blue_wall_tags_visible_when_facing_them() -> None:
-    assert {31, 32} <= visible(sim(), 3.0, 3.75, 180.0)
+    assert {31, 32} <= visible(sim(), 5.2705, 0.2845, 0.0)
 
 
 def test_nothing_visible_when_facing_away() -> None:
-    assert not {29, 30, 31, 32} & visible(sim(), 3.0, 3.75, 0.0)
+    assert not {29, 30, 31, 32} & visible(sim(), 5.2705, 0.2845, 180.0)
 
 
 def test_obstacle_blocks_line_of_sight() -> None:
-    wall = ConvexPolygon.rectangle("wall", (1.5, 3.9), (0.2, 2.0))
-    assert not {31, 32} & visible(sim(wall), 3.0, 3.75, 180.0)
+    wall = ConvexPolygon.rectangle("wall", (6.7705, 0.1345), (0.2, 2.0))
+    assert not {31, 32} & visible(sim(wall), 5.2705, 0.2845, 0.0)
