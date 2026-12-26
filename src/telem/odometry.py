@@ -70,7 +70,8 @@ class Odometry(SubsystemBase):
         self._recent_vision = []  # sorted by capture time
         self._vision_reorders = 0
 
-        self._gyro = Gyroscope(can_id)
+        # TODO: can_id is unused while the gyro is Systemcore's onboard IMU
+        self._gyro = Gyroscope()
         self._pose_estimator = SwerveDrive4PoseEstimator(
             swerve_kinematics,
             self._gyro.getRotation2d(),

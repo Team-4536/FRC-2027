@@ -1,6 +1,6 @@
 """Physics simulation of the swerve drive, run from `Robot.simulation_periodic`.
 
-The robot code runs unchanged: it commands the SPARK MAXes and reads the encoders and NavX like on a real
+The robot code runs unchanged: it commands the SPARK MAXes and reads the encoders and gyro like on a real
 robot. Each loop this module:
 - Spins each drive wheel with the NEO's torque (from the SPARK's applied voltage, within its current limit)
   and steers each module with a DC motor model.
@@ -12,7 +12,7 @@ robot. Each loop this module:
   robot is its bumpers and, reaching out past them when deployed, its intake (`sim/robotShape.py`).
 - Tilts the chassis on ramps: its height, pitch, and roll come from the floor under the wheels. Driving is
   otherwise unchanged (no gravity along the slope yet).
-- Writes the results back into the simulated SPARK encoders and currents, the CANcoders, and the NavX
+- Writes the results back into the simulated SPARK encoders and currents, the CANcoders, and the onboard IMU
   (heading, pitch, roll, turn rate, and acceleration, including the spike when the robot hits a wall).
 
 The robot's true pose comes from the chassis motion, not the wheels, so wheel slip shows up as odometry error.
@@ -35,7 +35,7 @@ from pathlib import Path
 from ntcore import NetworkTableInstance
 from rev import SparkMaxSim
 from wpilib import Field2d
-from wpilib.simulation import DCMotorSim, RoboRioSim, SimDeviceSim
+from wpilib.simulation import DCMotorSim, OnboardIMUSim, SystemcoreSim
 from wpimath import (
     DCMotor,
     Models,
@@ -98,7 +98,6 @@ CONTACT_MARGIN: meters = 0.002
 # wpinet's WebSocket writer) as soon as SimBot connected.
 CONTROLLER_STEP: seconds = 0.02
 
-NAVX_SIM_DEVICE = "NavX3[{}]"
 NEO = DCMotor.neo(1)
 
 
@@ -113,7 +112,7 @@ class _Azimuth:
     def __init__(self, spark_sim: SparkMaxSim) -> None:
         self._spark_sim = spark_sim
         self._mechanism = DCMotorSim(
-            Models.single_jointed_arm_from_physical_constants(
+            Models.angular_position_from_physical_constants(
                 NEO, AZIMUTH_MOI, SwerveModule.AZIMUTH_GEARING
             ),
             NEO,
@@ -131,8 +130,8 @@ class _Azimuth:
             self._mechanism.get_angular_velocity() * SwerveModule.AZIMUTH_GEARING
         )
         self._spark_sim.iterate(rpm, vbus, dt)
-        # iterate() leaves the current as NaN, so report the model's
-        self._spark_sim.set_motor_current(abs(self._mechanism.get_current_draw()))
+        # TODO: REVLib 2027.0.0b1 dropped set_motor_current (it models current itself, set_plant/set_load), so the
+        # model's current draw isn't reported to the SPARK any more
         self.voltage = self._spark_sim.get_applied_output() * vbus
 
     @property
@@ -174,7 +173,6 @@ class _Module:
     def run_controllers(self, dt: seconds, vbus: float) -> None:
         rpm = _rad_per_sec_to_rpm(self.wheel_speed * SwerveModule.DRIVE_GEARING)
         self._drive_spark.iterate(rpm, vbus, dt)
-        self._drive_spark.set_motor_current(abs(self.current))
         self.drive_voltage = self._drive_spark.get_applied_output() * vbus
         self.azimuth.run_controller(dt, vbus)
 
@@ -208,7 +206,7 @@ class SwerveDriveSim(NetworkTablesMixin):
         super().__init__(table_str="sim")
 
         self._modules = [_Module(m) for m in swerve_drive.get_modules()]
-        self._navx = SimDeviceSim(NAVX_SIM_DEVICE.format(gyro_can_id))
+        self._imu = OnboardIMUSim()
         self._geometry = FieldGeometry.load(field_file)
         self._field = Field2d()
         # Chassis state, in field coordinates
@@ -218,7 +216,7 @@ class SwerveDriveSim(NetworkTablesMixin):
             init_pose.rotation().radians(),
         )
         self._vx = self._vy = self._omega = 0.0
-        # A real NavX reads 0 at power-on whichever way the robot faces, so the gyro reports heading since boot
+        # A real gyro reads 0 at power-on whichever way the robot faces, so the gyro reports heading since boot
         self._boot_heading = self._heading
         self._contacts: list[str] = []
         self._pose3d = Pose3d()
@@ -313,7 +311,7 @@ class SwerveDriveSim(NetworkTablesMixin):
     def update(self, dt: seconds, on_blocks: bool = False) -> None:
         self._parts = robotShape.robot_parts(self._intake_entry.get())
         self._publish_colliders()
-        vbus = RoboRioSim.get_vin_voltage()
+        vbus = SystemcoreSim.get_vin_voltage()
         if on_blocks:
             # Lifted: whatever it was doing, the chassis stops where it is
             self._vx = self._vy = self._omega = 0.0
@@ -328,7 +326,7 @@ class SwerveDriveSim(NetworkTablesMixin):
         else:
             self._update_flat(dt, on_blocks)
 
-        # Acceleration over the loop, in robot coordinates (what the NavX feels, including wall impacts)
+        # Acceleration over the loop, in robot coordinates (what the IMU feels, including wall impacts)
         ax = (self._vx - start_velocity[0]) / dt
         ay = (self._vy - start_velocity[1]) / dt
         c, s = cos(self._heading), sin(self._heading)
@@ -553,25 +551,19 @@ class SwerveDriveSim(NetworkTablesMixin):
         for module in self._modules:
             module.write_absolute_encoder()
 
-        # NavX3 headings are counterclockwise-positive, matching WPILib. `Yaw` wraps to ±180; `Angle` is continuous.
-        # The NavX applies resetYaw() itself, so the sim always writes the heading since boot. Its rate and
-        # acceleration values are read back unchanged in radians/s and m/s². Pitch and roll (degrees) follow
-        # WPILib's Rotation3d (nose up is negative pitch, left side up is positive roll), and `Quaternion6`, which
-        # getRotation3d() reads, is the same orientation. TODO: Check the signs against a real NavX3
+        # The gyro is Systemcore's onboard IMU (`telem/gyroscope.py`), counterclockwise-positive in radians like
+        # WPILib. It applies reset_yaw() itself (as a trim), so the sim always writes the heading since boot. Pitch and
+        # roll follow WPILib's Rotation3d (nose up is negative pitch, left side up is positive roll).
+        # TODO: Check the axes against a real Systemcore for the mount orientation the robot uses
         heading_since_boot = self._heading - self._boot_heading
         tilt = self._pose3d.rotation()
-        self._navx.get_double("Yaw").set(Rotation2d(heading_since_boot).degrees())
-        self._navx.get_double("Angle").set(heading_since_boot / TAU * 360.0)
-        self._navx.get_double("Pitch").set(tilt.y_degrees)
-        self._navx.get_double("Roll").set(tilt.x_degrees)
-        quaternion = Rotation3d(tilt.x, tilt.y, heading_since_boot).get_quaternion()
-        self._navx.get_double("Quaternion6 W").set(quaternion.w)
-        self._navx.get_double("Quaternion6 X").set(quaternion.x)
-        self._navx.get_double("Quaternion6 Y").set(quaternion.y)
-        self._navx.get_double("Quaternion6 Z").set(quaternion.z)
-        self._navx.get_double("Angular Velocity Z").set(self._omega)
-        self._navx.get_double("Acceleration X").set(self._acceleration[0])
-        self._navx.get_double("Acceleration Y").set(self._acceleration[1])
+        self._imu.set_yaw(heading_since_boot)
+        self._imu.set_angle_x(tilt.x)
+        self._imu.set_angle_y(tilt.y)
+        self._imu.set_angle_z(heading_since_boot)
+        self._imu.set_gyro_rate_z(self._omega)
+        self._imu.set_accel_x(self._acceleration[0])
+        self._imu.set_accel_y(self._acceleration[1])
 
     def _publish_pieces(self) -> None:
         """Where each game piece is (`pieces/<kind>`, field meters, the middle of each), and how many each goal has

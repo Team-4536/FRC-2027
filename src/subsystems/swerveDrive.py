@@ -1,5 +1,6 @@
 from typing import NamedTuple
 
+from phoenix6 import CANBus
 from phoenix6.hardware import CANcoder
 from wpimath import (
     ChassisVelocities,
@@ -12,7 +13,7 @@ from wpimath import (
 
 from subsystemBase import SubsystemBase
 from subsystems.revMotor import RevMotor, RevMotorConfig
-from utils.constants import MODULE_DISTANCE, PI, TAU
+from utils.constants import MODULE_DISTANCE, MOTOR_BUS_ID, PI, TAU
 from utils.units import (
     amperes,
     inches_to_meters,
@@ -91,7 +92,11 @@ class SwerveModule:
     ) -> None:
         self._drive_motor = RevMotor(device_id=drive_motor_id)
         self._azimuth_motor = RevMotor(device_id=azimuth_motor_id)
-        self._absolute_encoder = CANcoder(absolute_encoder_id)
+        # TODO: Phoenix 27 needs the bus; this assumes the CANcoders share the SPARKs' Systemcore bus. By name, which
+        # every Phoenix version takes (an older one on the robot kept a CANPort as the name and failed)
+        self._absolute_encoder = CANcoder(
+            absolute_encoder_id, CANBus(f"can_s{MOTOR_BUS_ID}")
+        )
         self._location = location
         # Whether it's driving in reverse, steered to the opposite of the heading it was asked for
         self._reversed = False

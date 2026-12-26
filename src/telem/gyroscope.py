@@ -1,19 +1,18 @@
-from navx import Navx
+from wpilib import OnboardIMU
 from wpimath import Rotation2d
 
-from utils.units import degrees
+# TODO: Set to how Systemcore is mounted on the robot (FLAT, LANDSCAPE or PORTRAIT); it decides which axis is yaw
+MOUNT_ORIENTATION = OnboardIMU.MountOrientation.FLAT
 
 
-class Gyroscope(Navx):
-    """Wraps the Navx gyroscope object so readings are never `None` (the NavX returns `None` until data arrives).
-    - In simulation, the drivetrain physics (`sim/swerveDriveSim.py`) writes the NavX's sim device, so nothing here is simulation specific.
+class Gyroscope:
+    """The robot's heading, from Systemcore's onboard IMU.
+    - Stands in for the NavX: robotpy-navx 2027.0.0a1 doesn't load with robotpy 2027.1 (no newer build yet).
+    - In simulation, the drivetrain physics (`sim/swerveDriveSim.py`) writes the IMU's sim values.
     """
 
-    def getYaw(self) -> degrees:  # noqa: N802
-        return super().getYaw() or 0.0
-
-    def getAngle(self) -> degrees:  # noqa: N802
-        return super().getAngle() or 0.0
+    def __init__(self) -> None:
+        self._imu = OnboardIMU(MOUNT_ORIENTATION)
 
     def getRotation2d(self) -> Rotation2d:  # noqa: N802
-        return super().getRotation2d() or Rotation2d()
+        return self._imu.get_rotation2d()
