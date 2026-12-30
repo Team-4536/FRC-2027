@@ -50,7 +50,7 @@ from wpimath import (
 
 from sim import robotShape
 from subsystems.swerveDrive import SwerveDrive, SwerveModule
-from telem.fieldGeometry import DEFAULT_FIELD, FieldGeometry, RobotPart
+from telem.fieldGeometry import DEFAULT_FIELD, FieldGeometry, RobotPart, read_field_file
 from telem.networkTablesMixin import NetworkTablesMixin
 from utils.constants import (
     BUMPER_LENGTH,
@@ -187,7 +187,8 @@ class SwerveDriveSim(NetworkTablesMixin):
     - Publishes the true pose under `sim/` (`Field` and `true_pose`), next to the robot's own odometry field,
       `robot_pose3d` (the true pose with height and tilt), `contacts`: the names of the field elements the robot
       is touching, and `surfaces`: the names of the ramps under its wheels.
-    - Publishes once, for viewers like SimBot: `field_geometry` (the field file, as JSON) and `robot_footprint`
+    - Publishes once, for viewers like SimBot: `field_geometry` (the field file, as JSON, in the robot code's field
+      frame: its `frame` is `utils.fieldFrame.FieldFrame`'s value) and `robot_footprint`
       (the bumper outline's corners in robot coordinates). `robot_colliders` (JSON: `{"version": 1, "parts":
       [...]}`, each part a field file obstacle in robot coordinates) is the shape it collides with, published again
       when the intake moves.
@@ -241,7 +242,8 @@ class SwerveDriveSim(NetworkTablesMixin):
         self._world = self._make_world(field_file) if os.environ.get("SIMBOT_PHYSICS") == "mujoco" else None
         self._world_parts = list(self._parts)
 
-        self.log("field_geometry", field_file.read_text(), type_string="json")
+        # In the robot code's field frame, saying which (`frame`)
+        self.log("field_geometry", json.dumps(read_field_file(field_file), indent=2), type_string="json")
         half_length, half_width = BUMPER_LENGTH / 2.0, BUMPER_WIDTH / 2.0
         self.log(
             "robot_footprint",
@@ -279,7 +281,7 @@ class SwerveDriveSim(NetworkTablesMixin):
         game = Game.load(os.environ.get("SIMBOT_GAME", "2026-rebuilt"))
         print(f"SwerveDriveSim: 3D physics (MuJoCo), {game.year} {game.name}")
         world = World(
-            json.loads(field_file.read_text()),
+            read_field_file(field_file),
             robot,
             start=(self._x, self._y, self._heading),
             game=game,

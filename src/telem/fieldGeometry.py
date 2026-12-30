@@ -3,8 +3,8 @@
 Shared by the robot code (odometry won't believe the robot is inside a wall) and the drivetrain sim (the
 simulated robot can't drive through one, and tilts going over a ramp).
 
-A field file (JSON, meters, WPILib field coordinates) has a convex `boundary` the robot must stay inside and
-convex `obstacles` it must stay out of. Obstacles are either `{"name", "polygon": [[x, y], ...]}` or
+A field file (JSON, meters, WPILib 2027 field coordinates, turned into `utils.fieldFrame.FIELD_FRAME` as it's
+read) has a convex `boundary` the robot must stay inside and convex `obstacles` it must stay out of. Obstacles are either `{"name", "polygon": [[x, y], ...]}` or
 `{"name", "rect": {"center": [x, y], "size": [length, width], "rotation_deg": 0}}`.
 
 Version 2 (`"version": 2`) adds heights. Files without a version are version 1, and newer versions are refused.
@@ -33,6 +33,7 @@ from pathlib import Path
 
 from wpimath import Pose2d, Pose3d, Rotation3d, Translation2d
 
+from utils.fieldFrame import field_file
 from utils.units import meters
 
 type Point = tuple[float, float]
@@ -50,6 +51,11 @@ FLATNESS_TOLERANCE: meters = 0.001
 EPSILON = 1e-9
 FIELD_FILE_VERSION = 3
 DEFAULT_FIELD = Path(__file__).parent / "fieldLayouts" / "rebuilt2026.json"
+
+
+def read_field_file(path: Path = DEFAULT_FIELD) -> dict:
+    """A field file's JSON in the robot code's field frame (`utils.fieldFrame`), marked with it."""
+    return field_file(json.loads(path.read_text()))
 
 
 def _dot(a: Point, b: Point) -> float:
@@ -283,7 +289,7 @@ class FieldGeometry:
 
     @classmethod
     def load(cls, path: Path = DEFAULT_FIELD) -> FieldGeometry:
-        data = json.loads(path.read_text())
+        data = read_field_file(path)
         version = data.get("version", 1)
         if version > FIELD_FILE_VERSION:
             message = f"{path.name}: field file version {version} is newer than this code reads ({FIELD_FILE_VERSION})"

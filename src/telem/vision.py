@@ -21,7 +21,7 @@ from wpimath import (
 
 from subsystemBase import SubsystemBase
 from telem.odometry import Odometry
-from utils.constants import FIELD_LENGTH, FIELD_WIDTH
+from utils.fieldFrame import field_bounds, tag_pose
 from utils.units import degrees, inches_to_meters, meters, seconds
 
 TAG_LAYOUT_FILE = Path(__file__).parent / "fieldLayouts" / "2026-rebuilt-welded.json"
@@ -64,13 +64,16 @@ CAMERAS = (
 
 
 def load_tag_layout(path: Path = TAG_LAYOUT_FILE) -> dict[int, Pose3d]:
-    """AprilTag poses by ID, from a WPILib field layout JSON (robotpy 2027 has no AprilTagFieldLayout yet)."""
+    """AprilTag poses by ID, from a WPILib field layout JSON (robotpy 2027 has no AprilTagFieldLayout yet) in the 2027
+    frame, turned into the robot code's field frame (`utils.fieldFrame`)."""
     tags = {}
     for tag in json.loads(path.read_text())["tags"]:
         t, q = tag["pose"]["translation"], tag["pose"]["rotation"]["quaternion"]
-        tags[tag["ID"]] = Pose3d(
-            Translation3d(t["x"], t["y"], t["z"]),
-            Rotation3d(Quaternion(q["W"], q["X"], q["Y"], q["Z"])),
+        tags[tag["ID"]] = tag_pose(
+            Pose3d(
+                Translation3d(t["x"], t["y"], t["z"]),
+                Rotation3d(Quaternion(q["W"], q["X"], q["Y"], q["Z"])),
+            )
         )
     return tags
 
@@ -105,8 +108,6 @@ class Vision(SubsystemBase):
     MAX_HEIGHT: meters = (
         0.5  # a robot pose this far above or below the carpet is a bad solve
     )
-    FIELD_LENGTH: meters = FIELD_LENGTH
-    FIELD_WIDTH: meters = FIELD_WIDTH
     FIELD_MARGIN: meters = 0.5
     SHOW_ESTIMATE_FOR: seconds = (
         0.5  # after this long without a new estimate, stop showing the last one
@@ -176,10 +177,11 @@ class Vision(SubsystemBase):
             return "no tags"
         if abs(estimate.pose.z) > self.MAX_HEIGHT:
             return "pose off the floor"
-        # WPILib 2027's field frame has its origin at the field's middle
+        x_min, x_max, y_min, y_max = field_bounds()
+        m = self.FIELD_MARGIN
         if not (
-            abs(estimate.pose.x) <= self.FIELD_LENGTH / 2 + self.FIELD_MARGIN
-            and abs(estimate.pose.y) <= self.FIELD_WIDTH / 2 + self.FIELD_MARGIN
+            x_min - m <= estimate.pose.x <= x_max + m
+            and y_min - m <= estimate.pose.y <= y_max + m
         ):
             return "pose off the field"
         if len(estimate.tag_ids) == 1:

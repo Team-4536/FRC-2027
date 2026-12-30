@@ -12,6 +12,7 @@ from telem.networkTablesMixin import NetworkTablesMixin
 from telem.odometry import Odometry
 from telem.vision import CAMERAS, Vision
 from utils.constants import FIELD_LENGTH, FIELD_WIDTH
+from utils.fieldFrame import from_2027
 from utils.units import seconds
 
 GYRO_CAN_ID = 31  # TODO: Update this ID to be the real one. This is just a placeholder
@@ -34,10 +35,10 @@ class Robot(NetworkTablesMixin, TimedCommandRobot):
 
         subsystems = RobotSubsystems(swerve_drive=SwerveDrive(period=self.get_period()))
         # TODO: Replace this with the real initial pose of the robot, or at least a good guess, if possible. For now
-        # the blue wall's right corner, facing downfield (WPILib 2027's field frame: origin at the middle, +x toward
-        # the blue wall), where Pose2d() put it in the 2026 frame
-        init_pose = Pose2d(
-            FIELD_LENGTH / 2, FIELD_WIDTH / 2, Rotation2d.from_degrees(180.0)
+        # the blue wall's right corner, facing downfield: given in the 2027 frame (origin at the middle, +x toward the
+        # blue wall), where Pose2d() put it in the 2026 frame
+        init_pose = from_2027(
+            Pose2d(FIELD_LENGTH / 2, FIELD_WIDTH / 2, Rotation2d.from_degrees(180.0))
         )
 
         odometry = Odometry(

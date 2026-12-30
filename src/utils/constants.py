@@ -10,7 +10,7 @@ BATTERY_VOLTS: volts = 12.0
 NEAR_ZERO: float = 1e-4
 MOTOR_BUS_ID: int = 0
 
-# The 2026 field (REBUILT). WPILib 2027's field frame puts the origin at its middle, +x toward the blue alliance wall
+# The 2026 field (REBUILT). Which field frame the code uses is `utils.fieldFrame.FIELD_FRAME`
 FIELD_LENGTH: meters = 16.541
 FIELD_WIDTH: meters = 8.069
 

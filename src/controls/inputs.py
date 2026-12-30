@@ -1,7 +1,7 @@
 from commands2.button import CommandXboxController, Trigger
 from wpimath import ChassisVelocities, Rotation2d
 
-from utils import CircularScalar, MatchData, Scalar
+from utils import CircularScalar, MatchData, Scalar, fieldFrame
 from utils.constants import TAU
 from utils.units import meters_per_second, radians_per_second
 
@@ -43,9 +43,9 @@ class Inputs:
 
     @staticmethod
     def driver_forward() -> Rotation2d:
-        """The field direction that is away from our driver station. WPILib 2027's field frame has +x pointing
-        toward the blue alliance wall, so blue drives away along -x and red along +x."""
-        return Rotation2d() if MatchData.is_red() else Rotation2d.from_degrees(180.0)
+        """The field direction that is away from our driver station, in the robot code's field frame
+        (`utils.fieldFrame`)."""
+        return fieldFrame.driver_forward(MatchData.is_red())
 
     def robot_oriented_held(self) -> bool:
         return self._robot_oriented.get_as_boolean()
