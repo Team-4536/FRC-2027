@@ -4,7 +4,7 @@ from wpimath import Pose2d, Rotation2d
 from controls.autos import Autos
 from controls.inputs import Inputs
 from controls.subsystemManager import RobotSubsystems, SubsystemManager
-from sim.swerveDriveSim import SwerveDriveSim
+from sim.robotSim import RobotSim
 from sim.visionSim import VisionSim
 from subsystems.swerveDrive import SwerveDrive
 from telem.fieldGeometry import FieldGeometry
@@ -22,7 +22,7 @@ class Robot(NetworkTablesMixin, TimedCommandRobot):
     """An override of the TimedCommandRobot class to run the CommandScheduler and owns every part of the robot. Runs every 20ms, ideally."""
 
     autonomous_command: Command | None
-    swerve_drive_sim: SwerveDriveSim | None
+    robot_sim: RobotSim | None
     vision_sim: VisionSim | None
     subsystem_manager: SubsystemManager
 
@@ -60,16 +60,14 @@ class Robot(NetworkTablesMixin, TimedCommandRobot):
             *self.subsystem_manager.get_subsystems()
         )
 
-        self.swerve_drive_sim = None
+        self.robot_sim = None
         self.vision_sim = None
         if self.is_simulation():
-            self.swerve_drive_sim = SwerveDriveSim(
-                subsystems.swerve_drive, gyro_can_id=GYRO_CAN_ID, init_pose=init_pose
-            )
+            self.robot_sim = RobotSim(subsystems.swerve_drive, init_pose=init_pose)
             self.vision_sim = VisionSim(
                 self.subsystem_manager.vision,
                 CAMERAS,
-                self.swerve_drive_sim.get_field_geometry(),
+                self.robot_sim.get_field_geometry(),
             )
 
     def robot_periodic(self) -> None:
@@ -99,10 +97,10 @@ class Robot(NetworkTablesMixin, TimedCommandRobot):
         pass
 
     def simulation_periodic(self) -> None:
-        if self.swerve_drive_sim is not None:
-            self.swerve_drive_sim.update(
+        if self.robot_sim is not None:
+            self.robot_sim.update(
                 self.get_period(),
                 on_blocks=self.subsystem_manager.odometry.is_on_blocks(),
             )
-        if self.swerve_drive_sim is not None and self.vision_sim is not None:
-            self.vision_sim.update(self.swerve_drive_sim.get_pose())
+        if self.robot_sim is not None and self.vision_sim is not None:
+            self.vision_sim.update(self.robot_sim.get_pose())

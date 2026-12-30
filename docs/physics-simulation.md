@@ -8,7 +8,7 @@ how, why it's built the way it is, how it was checked, and what's left. Code pat
 robotpy 2027's `robotpy sim` no longer loads pyfrc's `physics.py`, so nothing moved a simulated robot. The goal was a
 simulation honest enough to test the real robot code against: the code runs unchanged, commanding SPARK MAXes and
 reading encoders, CANcoders and the NavX exactly as on a robot. The physics lives in `sim/` and runs from
-`Robot.simulation_periodic` (`robot.py`), which steps the drivetrain sim, then the vision sim, every loop. Nothing in
+`Robot.simulation_periodic` (`robot.py`), which steps the robot sim, then the vision sim, every loop. Nothing in
 `sim/` runs on a real robot.
 
 The simulation also publishes what really happened (the robot's true pose, what it's touching, the field) under
@@ -18,7 +18,11 @@ The simulation also publishes what really happened (the robot's true pose, what 
 
 | File | What it does |
 | --- | --- |
-| `sim/swerveDriveSim.py` | The drivetrain: motors, wheel traction, chassis motion, collisions, ramps, sensors |
+| `sim/robotSim.py` | The whole robot: picks the physics, owns the true pose, writes the IMU, publishes for viewers |
+| `sim/swerveDriveSim.py` | The drivetrain: motors, steering, wheel traction, encoders |
+| `sim/chassisPhysics.py` | What the two physics share: the chassis's state and interface, the robot's mass |
+| `sim/flatPhysics.py` | The default physics: chassis motion, collisions, ramps |
+| `sim/mujocoPhysics.py` | 3D physics on MuJoCo (`SIMBOT_PHYSICS=mujoco`), with the game pieces |
 | `sim/robotShape.py` | The robot's collision shape: bumpers, plus the intake on its four-bar arc |
 | `sim/visionSim.py` | Simulated AprilTag cameras feeding the real vision code |
 | `telem/fieldGeometry.py` | Field walls, obstacles and ramps, shared by the sim and the robot code |
@@ -62,7 +66,7 @@ error, as on a real robot.
 
 Placeholders until the 2027 robot exists: mass, frame size, steering and wheel inertia, friction.
 
-### Collisions (`telem/fieldGeometry.py`)
+### Collisions (`sim/flatPhysics.py`, `telem/fieldGeometry.py`)
 
 The field file (JSON, meters, WPILib field coordinates) has a convex `boundary` and convex `obstacles`. The robot is
 a set of rectangles in robot coordinates (`RobotPart`), each with its own height band. Every 5 ms, `resolve_parts`
@@ -93,7 +97,7 @@ can set it. The parts are published as `sim/robot_colliders` (`{"version": 1, "p
 2026 bumps (two 15° slopes to about 0.165 m) tilt the robot as it crosses. Driving isn't otherwise affected: there's
 no gravity along the slope yet.
 
-### Sensors written back
+### Sensors written back (`sim/robotSim.py`, `sim/swerveDriveSim.py`)
 
 - SPARK encoders and currents, and each module's CANcoder (position and velocity).
 - NavX3 (`NavX3[<id>]` sim device): `Yaw` (±180°) and `Angle` (continuous), counterclockwise positive, always

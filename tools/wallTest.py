@@ -94,11 +94,11 @@ def run(use_vision: bool, reorder: bool) -> tuple[list[Sample], str]:
     threading.Thread(target=bot.start_competition, daemon=True).start()
     time.sleep(1.0)
 
-    drive_sim = bot.swerve_drive_sim
+    robot_sim = bot.robot_sim
     manager = bot.subsystem_manager
-    assert drive_sim is not None, "the wall test needs the drivetrain sim"
+    assert robot_sim is not None, "the wall test needs the robot sim"
     # Start with odometry matching the true pose, so only drift from the moves is measured
-    manager.odometry.reset_pose(drive_sim.get_pose())
+    manager.odometry.reset_pose(robot_sim.get_pose())
 
     xbox = XboxControllerSim(0)
     # The moves are written for blue: stick up drives away from the blue wall
@@ -117,7 +117,7 @@ def run(use_vision: bool, reorder: bool) -> tuple[list[Sample], str]:
         DriverStationSim.notify_new_data()
         end = time.monotonic() + move.seconds
         while time.monotonic() < end:
-            true_pose = drive_sim.get_pose()
+            true_pose = robot_sim.get_pose()
             odom = manager.odometry.get_pose()
             samples.append(
                 Sample(
@@ -130,7 +130,7 @@ def run(use_vision: bool, reorder: bool) -> tuple[list[Sample], str]:
                     odom_x=odom.x,
                     odom_y=odom.y,
                     odom_heading=odom.rotation().degrees(),
-                    contacts="; ".join(drive_sim.get_contacts()),
+                    contacts="; ".join(robot_sim.get_contacts()),
                     vision_accepted=manager.vision._accepted,  # noqa: SLF001
                 )
             )

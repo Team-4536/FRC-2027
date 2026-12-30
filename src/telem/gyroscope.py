@@ -8,7 +8,7 @@ MOUNT_ORIENTATION = OnboardIMU.MountOrientation.FLAT
 class Gyroscope:
     """The robot's heading, from Systemcore's onboard IMU.
     - Stands in for the NavX: robotpy-navx 2027.0.0a1 doesn't load with robotpy 2027.1 (no newer build yet).
-    - In simulation, the drivetrain physics (`sim/swerveDriveSim.py`) writes the IMU's sim values.
+    - In simulation, the robot sim (`sim/robotSim.py`) writes the IMU's sim values.
     """
 
     def __init__(self) -> None:
