@@ -130,6 +130,9 @@ class Vision(SubsystemBase):
         self._last_rejection = ""
         self._last_accepted_at = self._last_rejected_at = -1e9
 
+    def disabled(self) -> None:
+        pass  # Keep using the cameras while disabled
+
     def periodic(self) -> None:
         # TODO: For each camera, read PhotonCamera results into a PhotonPoseEstimator and pass each estimate to
         # add_estimate. photonlibpy 2027.0.0a2 can't be imported with robotpy 2027.0.0a8 yet, so only the
