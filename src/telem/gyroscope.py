@@ -1,35 +1,18 @@
-from navx import Navx, Status
+from wpilib import OnboardIMU
 from wpimath import Rotation2d
 
-from utils import MatchData
-from utils.units import degrees, radians_per_second
+# TODO: Set to how Systemcore is mounted on the robot (FLAT, LANDSCAPE or PORTRAIT); it decides which axis is yaw
+MOUNT_ORIENTATION = OnboardIMU.MountOrientation.FLAT
 
 
-class Gyroscope(Navx):
-    """Wraps the Navx gyroscope object to add support for simulating the robot's gyro."""
+class Gyroscope:
+    """The robot's heading, from Systemcore's onboard IMU.
+    - Stands in for the NavX: robotpy-navx 2027.0.0a1 doesn't load with robotpy 2027.1 (no newer build yet).
+    - In simulation, the robot sim (`sim/robotSim.py`) writes the IMU's sim values.
+    """
 
-    _sim_yaw: Rotation2d = Rotation2d()
-    _angle_adjustment: Rotation2d = Rotation2d()
-
-    def resetYaw(self) -> Status:  # noqa: N802
-        self._sim_yaw = Rotation2d()
-        return super().resetYaw()
-
-    def getYaw(self) -> degrees:  # noqa: N802
-        if MatchData.is_simulation():
-            return self._sim_yaw.degrees()
-        return super().getYaw() or 0.0
-
-    def getAngle(self) -> degrees:  # noqa: N802
-        if MatchData.is_simulation():
-            return self._sim_yaw.degrees() - self._angle_adjustment.degrees()
-        return super().getAngle() or 0.0
+    def __init__(self) -> None:
+        self._imu = OnboardIMU(MOUNT_ORIENTATION)
 
     def getRotation2d(self) -> Rotation2d:  # noqa: N802
-        if MatchData.is_simulation():
-            return self._sim_yaw - self._angle_adjustment
-        return super().getRotation2d() or Rotation2d()
-
-    def update(self, angular_velocity: radians_per_second) -> None:
-        """Must be called every 20ms or cycle to adjust the simulated values of the gyroscope."""
-        self._sim_yaw += Rotation2d(angular_velocity * MatchData.dt)
+        return self._imu.get_rotation2d()

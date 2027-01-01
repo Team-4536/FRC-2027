@@ -1,13 +1,12 @@
 [tool.robotpy]
 
-robotpy_version = "2027.0.0a8"
+robotpy_version = "2027.1.0b1"
 
 requires = [
-    "robotpy-commands-v2==2027.0.0a8",
-    "robotpy-navx==2027.0.0a1",
+    "robotpy-commands-v2==2027.1.0b1",
     "robotpy-pathplannerlib",
-    "robotpy-rev",
+    "robotpy-rev==2027.0.0b1",
     "limelightlib-python",
-    "phoenix6",
+    "phoenix6==27.0.0b1",
     "photonlibpy==2027.0.0a2",
 ]

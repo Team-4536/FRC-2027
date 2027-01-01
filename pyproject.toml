@@ -5,7 +5,7 @@ readme = "README.md"
 requires-python = ">=3.14,<3.15"
 
 dependencies = [
-    "robotpy==2027.0.0a8",
+    "robotpy>2027,<2028",
     "robotpy-commands-v2",
     "robotpy-navx",
     "robotpy-pathplannerlib",
@@ -13,12 +13,16 @@ dependencies = [
     "limelightlib-python",
     "phoenix6",
     "photonlibpy",
-    "certifi",       # Dev Tool
+    "certifi", # Dev Tool
     "line-profiler", # Dev Tool
-    "pre-commit",   # Dev Tool
-    "ruff",         # Dev Tool
-    "ty",           # Dev Tool
+    "pre-commit", # Dev Tool
+    "ruff", # Dev Tool
+    "ty", # Dev Tool
 ]
 
 managed-python = true
-allow-prereleases = true
+
+[tool.uv]
+python-preference = "only-managed"
+prerelease = "allow"
+

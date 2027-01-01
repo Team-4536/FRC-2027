@@ -1,4 +1,4 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Sequence
 from typing import (
     Any,
     ClassVar,
@@ -65,18 +65,26 @@ class NetworkTablesMixin:
         value: NetworkTableType,
         *,
         is_tunable: bool = False,
+        element_type: type[Any] | None = None,
+        type_string: str = "",
     ) -> None:
+        """Publish a value. Sequences that can be empty need `element_type` (e.g. `float`, or a struct class like `Pose2d`);
+        `type_string` marks a string's format (e.g. "json")."""
         if not is_tunable:
-            if isinstance(value, Collection) and len(value) > 1:
-                self._table.log(
-                    name, value, element_type=type(cast(Sequence[Any], value)[0])
-                )
-                return
-            self._table.log(name, value)
-            return
-        tunable = Tunable(value)
-        publish(name, tunable)
-        self._tunables[name] = tunable
+            if (
+                element_type is None
+                and isinstance(value, Sequence)
+                and not isinstance(value, str | bytes)
+                and len(value) > 0
+            ):
+                element_type = type(value[0])
+            self._table.log(
+                name, value, element_type=element_type, type_string=type_string
+            )
+        else:
+            tunable = Tunable(value)
+            publish(name, tunable)
+            self._tunables[name] = tunable
 
     def log_unit(
         self, name: str, value: SupportsFloat | SupportsIndex, *, unit: str
